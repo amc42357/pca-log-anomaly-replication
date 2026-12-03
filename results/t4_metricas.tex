@@ -1,0 +1,13 @@
+\begin{tabular}{llrrrrrr}
+\toprule
+Fuente & Preprocesamiento & k & VP & FP & Precisión & Exhaustividad & F \\
+\midrule
+Xu et al. (2009), Tabla 7 & Raw (conteos) & 4 & 10,217 & 1,797 & 0.850 & 0.604 & 0.706 \\
+Réplica & Raw (conteos) & 4 & 4,374 & 14,496 & 0.232 & 0.260 & 0.245 \\
+Xu et al. (2009), Tabla 7 & TF-IDF + L2 & --- & 16,808 & 1,746 & 0.906 & 0.994 & 0.948 \\
+Réplica & TF-IDF + L2 & 5 & 16,763 & 1,748 & 0.906 & 0.996 & 0.948 \\
+He et al. (2016), Fig. 9(a) & loglizer & --- & --- & --- & 0.980 & 0.670 & 0.790 \\
+Réplica & TF-IDF + centrado, c=3.2905 & 5 & 10,717 & 278 & 0.975 & 0.636 & 0.770 \\
+Réplica & Ídem, 50 \% entrenamiento, prueba & 4 & 5,603 & 129 & 0.977 & 0.666 & 0.792 \\
+\bottomrule
+\end{tabular}

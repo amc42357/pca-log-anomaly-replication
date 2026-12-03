@@ -1,0 +1,13 @@
+Fila,Anomalía (Xu et al.),Real Xu,Real réplica,Raw Xu,Raw réplica,TF-IDF Xu,TF-IDF réplica
+1,Namenode not updated after deleting block,4297.0,4297.0,475,614,4297,4297
+2,Write exception client give up,3225.0,3225.0,3225,0,3225,3225
+3,Write failed at beginning,2950.0,2950.0,2950,0,2950,2950
+4,Replica immediately deleted,2809.0,2809.0,2803,2806,2788,2788
+5,Received block that does not belong to any file,1240.0,1240.0,20,96,1228,1228
+6,Redundant addStoredBlock,953.0,953.0,33,49,953,953
+7,Delete a block that no longer exists on data node,724.0,724.0,18,190,650,683
+8,Empty packet for block,476.0,476.0,476,476,476,476
+10,Replication Monitor timedout,45.0,45.0,37,37,45,45
+9+11,Receive block exception + other anomalies,197.0,119.0,180,106,196,118
+,Total,16916.0,16838.0,10217,4374,16808,16763
+FP,Falsos positivos,,,1797,14496,1746,1748

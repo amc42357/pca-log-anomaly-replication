@@ -1,0 +1,19 @@
+{
+  "zip_md5": "76a24b4d9a6164d543fb275f89773260",
+  "log_lines": 11175629,
+  "unmatched_lines": 0,
+  "lines_without_block": 0,
+  "lines_with_several_blocks": 0,
+  "blocks_parsed": 575061,
+  "blocks_loghub": 575061,
+  "blocks_in_both": 575061,
+  "blocks_with_different_vector": 0,
+  "event_types": 29,
+  "event_types_nonzero": 29,
+  "anomalous_blocks": 16838,
+  "anomaly_rate": 0.029280371995318757,
+  "distinct_vectors": 589,
+  "distinct_vectors_with_mixed_labels": 9,
+  "total_event_count": 11175629,
+  "seconds": 84.8
+}

@@ -1,0 +1,462 @@
+% Compile with: latexmk -lualatex main.tex   (from reports/)
+\documentclass[11pt,a4paper]{article}
+\usepackage{fontspec}
+\usepackage[spanish,es-noshorthands,es-tabla,es-nodecimaldot]{babel}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,array,longtable}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{newunicodechar}
+\usepackage{caption}
+\usepackage[section]{placeins}
+\captionsetup{font=small,labelfont=bf}
+\usepackage{csquotes}
+\usepackage[style=authoryear,maxcitenames=2,uniquelist=false,backend=biber]{biblatex}
+\addbibresource{../docs/referencias.bib}
+\usepackage[hidelinks]{hyperref}
+\usepackage{enumitem}
+\setlist{nosep,leftmargin=*}
+\newunicodechar{←}{\ensuremath{\leftarrow}}
+
+\graphicspath{{../figures/}}
+\newcommand{\res}[1]{\input{../results/#1.tex}}
+\newcommand{\anchotabla}[1]{\resizebox{\linewidth}{!}{\input{../results/#1.tex}}}
+\newcommand{\repourl}{\url{https://github.com/amc42357/pca-log-anomaly-replication}}
+
+\title{Replicabilidad del detector de anomalías por componentes principales\\
+de Xu et al.\ (2009) sobre los registros públicos de HDFS}
+\author{Armando Morales Carmona\\[2pt]
+\small DI102 Fundamentos matemáticos para la IA --- Doctorado en Investigación e Inteligencia Artificial}
+\date{Noviembre de 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+Se replica el detector de problemas de sistemas a gran escala de \textcite{xu2009detecting}, que aplica
+análisis de componentes principales (PCA) a la matriz de conteos de tipos de mensaje por bloque de los
+registros de consola del sistema de archivos distribuido de Hadoop (HDFS), y su reimplementación en el
+estudio comparativo de \textcite{he2016experience}. Los datos son los públicos de Loghub (HDFS\_v1, 575\,061
+bloques y 29 tipos de evento); nuestro \emph{parser} reconstruye la matriz de Loghub sin una sola fila
+distinta. El PCA se programa paso a paso y coincide con scikit-learn con diferencias de hasta $3.2\times10^{-11}$. Con la variante
+TF-IDF normalizada por longitud, la réplica reproduce la Tabla~7 del artículo: ocho de diez filas comparables
+coinciden exactas y la medida F es 0.948 en ambos casos. La variante con conteos crudos diverge (4\,374
+anomalías detectadas frente a 10\,217); el diagnóstico muestra que se debe a una columna que el artículo
+no documenta (dice usar 28 tipos de mensaje y describe 29): sin el evento E2 («Verification succeeded»)
+la réplica da 10\,173 detecciones y 1\,793 falsos positivos frente a 10\,217 y 1\,797. Frente a He et al.\
+se obtiene 0.977/0.666/0.792 de precisión/exhaustividad/F frente a 0.98/0.67/0.79. Se concluye que el
+resultado principal es replicable y robusto, mientras que el de conteos crudos depende de forma crítica
+de decisiones no descritas.
+\end{abstract}
+
+\tableofcontents
+
+% =====================================================================================
+\section{Introducción}
+
+\subsection{El problema que resuelve el artículo}
+Un servicio distribuido escribe millones de líneas de registro (\emph{logs}) por día. Cuando algo falla,
+la evidencia está ahí, pero nadie puede leerla a mano. \textcite{xu2009detecting} proponen detectar
+problemas sin etiquetas ni conocimiento experto: convertir los registros en vectores numéricos y
+señalar los que se apartan del comportamiento habitual. Su caso principal es HDFS: cada bloque de datos
+del sistema de archivos atraviesa un flujo (asignación, escritura en tres réplicas, confirmación, lecturas,
+borrado) y cada paso deja un mensaje con el identificador del bloque. Un bloque con un problema deja una
+combinación de mensajes distinta.
+
+\subsection{Por qué PCA}
+La lógica del método, que \textcite{xu2009detecting} toman del trabajo de \textcite{lakhina2004diagnosing}
+sobre tráfico de red, es la siguiente. Los conteos de mensajes de un bloque normal están muy correlacionados
+(por ejemplo, una escritura correcta produce tres «Received block», tres «PacketResponder terminating» y tres
+«addStoredBlock»; en nuestros datos la media de los tres en bloques normales es 3.00, 3.00 y 3.01). Esas
+correlaciones hacen que los vectores normales vivan cerca de un subespacio de pocas dimensiones. El PCA
+encuentra ese subespacio sin etiquetas: los primeros $k$ componentes forman el \emph{subespacio normal}
+y el resto el \emph{subespacio residual}. Un bloque cuya proyección en el residual es grande (error de
+predicción al cuadrado, SPE) no se parece a ninguna combinación habitual y se marca como anómalo. El umbral
+es el estadístico $Q$ de \textcite{jackson1979control}.
+
+La justificación es sólida en lo estructural (correlaciones fuertes, alta dimensión, sin etiquetas), pero el
+artículo no comprueba el supuesto gaussiano del umbral $Q$ en datos de conteo ni justifica la regla del
+95\,\% de varianza; ambas cosas se examinan en la sección~\ref{sec:sens}.
+
+\subsection{Cómo se encontró el artículo}
+La búsqueda tuvo cuatro criterios, dictados por la consigna y por lo dicho en clase: (i) un artículo del
+área de sistemas computacionales, la propia; (ii) con PCA como técnica principal, no auxiliar; (iii) con
+datos públicos para poder reconstruir la base, y (iv) publicado en un foro indexado y con DOI. El camino
+fue de un estudio comparativo a su fuente. \textcite{he2016experience} (IEEE ISSRE) reimplementan seis
+detectores de anomalías en registros, entre ellos el de PCA, y los evalúan sobre el conjunto HDFS que
+atribuyen a \textcite{xu2009detecting}. El artículo original (ACM SOSP) cumple los cuatro criterios: PCA es
+el núcleo del método y los datos se publican hoy en Loghub \parencite{zhu2023loghub,loghub2023zenodo},
+cuyo \texttt{README} pide citar precisamente a Xu et al. Se replican ambos: Xu et al.\ como artículo
+principal (Tablas~5 y~7) y He et al.\ como réplica independiente previa (Fig.~9(a)).
+
+\subsection{Objetivo y estructura}
+El objetivo no es mejorar el detector sino reproducirlo y explicar cada diferencia. La sección~\ref{sec:datos}
+reconstruye los datos (F1); la~\ref{sec:metodo} desarrolla el PCA paso a paso y el detector (F2); la~\ref{sec:res}
+contrasta los resultados con los del artículo (F3); la~\ref{sec:raw} diagnostica la divergencia de los conteos
+crudos; la~\ref{sec:sens} prueba la robustez; la~\ref{sec:concl} emite el juicio de replicabilidad. El
+anexo~\ref{sec:anexo} explica cómo reproducirlo todo.
+
+% =====================================================================================
+\section{Ingeniería de datos (F1)}\label{sec:datos}
+
+\subsection{Procedencia}
+Xu et al.\ generaron los registros en un clúster de Amazon EC2 (203 nodos, 48 horas, según su Sec.~6.3) con
+cargas de referencia y etiquetaron los bloques anómalos con reglas por tipo de problema. La versión pública
+es HDFS\_v1 de Loghub, en Zenodo (registro 8196385, DOI 10.5281/zenodo.8196385, licencia CC BY 4.0): un zip
+de 186\,645\,559 bytes, cuyo MD5 publicado se verifica antes de usarlo (anexo~\ref{sec:anexo}), que contiene el registro crudo
+\texttt{HDFS.log} (1.5\,GB; marcas de tiempo del 9 al 11 de noviembre de 2008), las 29 plantillas de mensaje y
+la etiqueta de cada bloque.
+
+\subsection{Reconstrucción y auditoría}
+No se usa la matriz preprocesada de Loghub como entrada: se analiza \texttt{HDFS.log} con un \emph{parser}
+propio (\texttt{src/log\_parsing.py}) que asigna cada línea a su plantilla, extrae el identificador
+\texttt{blk\_\dots} y suma uno en la celda (bloque, tipo). Es la construcción de \emph{message groups} de
+Xu et al.\ (Sec.~4.2). Las 11\,175\,629 líneas encuentran plantilla y bloque; los 575\,061 bloques coinciden
+uno a uno con la matriz de Loghub y ninguno tiene un vector distinto (\texttt{results/auditoria.json}).
+La matriz final tiene 29 columnas, todas con algún conteo, 16\,838 bloques anómalos (2.93\,\%) y sólo 589
+vectores distintos.
+
+\begin{table}[ht]\centering\small
+\caption{Datos descritos en los artículos y datos reconstruidos.}\label{tab:datos}
+\res{t1_datos}
+\end{table}
+
+La tabla~\ref{tab:datos} muestra que la versión pública coincide exactamente con la que usaron He et al.\ y
+tiene 22\,325 mensajes y 78 bloques menos que la de Xu et al.; las 78 anomalías que faltan caen todas en las
+filas 9 y 11 de su Tabla~7 (sección~\ref{sec:res}). Hay además una discrepancia interna en el artículo:
+el texto (Sec.~6.3) habla de 29 tipos de mensaje y la Tabla~5 de $n=28$ columnas para HDFS. En nuestros datos
+las 29 columnas tienen conteos, así que ninguna se descarta por ser nula; la sección~\ref{sec:raw} muestra que
+esta columna no documentada explica la divergencia de los conteos crudos.
+
+\subsection{Unidad de observación: corte transversal, no serie de tiempo}\label{sec:corte}
+Aplicar PCA directamente a una serie de tiempo es un error, porque las observaciones consecutivas están
+autocorrelacionadas y el orden contiene información que el PCA ignora. Aquí no ocurre: la observación es el
+\textbf{bloque}, no el instante. Cada fila agrega todos los mensajes de un identificador durante toda su vida,
+sin importar cuándo ocurrieron, y la matriz no tiene índice temporal. Son 575\,061 observaciones
+intercambiables de un corte transversal. La prueba empírica es directa: permutar las filas al azar deja los
+valores propios iguales (diferencia máxima $6.8\times10^{-13}$) y las mismas detecciones (tabla~\ref{tab:corte}).
+
+Lo que sí se pierde al no modelar el tiempo es (i) el orden de los mensajes dentro de un bloque, (ii) la
+simultaneidad entre bloques (un incidente del clúster aparece como muchos bloques anómalos sueltos) y
+(iii) la deriva del comportamiento normal. Esta última tiene coste medible: ajustar el modelo con la primera
+mitad cronológica de los bloques y evaluar la segunda da una precisión de 0.054, frente a 0.907 con una mitad
+elegida al azar (tabla~\ref{tab:corte}). El artículo ajusta y evalúa sobre los mismos datos, así que no expone
+esta limitación; es un límite del diseño de evaluación, no un mal uso del PCA.
+
+% =====================================================================================
+\section{Metodología computacional (F2)}\label{sec:metodo}
+
+\subsection{Variables}
+Sea $Y\in\mathbb{N}^{N\times p}$ la matriz de conteos ($N=575\,061$ bloques, $p=29$ tipos). Xu et al.\ comparan
+dos representaciones (Tabla~7): los conteos crudos («Raw») y TF-IDF normalizado por longitud: con
+$\mathrm{df}_j$ el número de bloques que contienen el evento $j$,
+\begin{equation}
+w_{ij} = y_{ij}\,\log\frac{N}{\mathrm{df}_j}, \qquad \tilde w_{i\cdot} = \frac{w_{i\cdot}}{\lVert w_{i\cdot}\rVert_2}.
+\end{equation}
+El IDF reduce el peso de los eventos que aparecen en casi todos los bloques y la normalización elimina el
+volumen del bloque (cuántas veces se leyó), dejando su composición. El texto del artículo escribe el
+logaritmo con $n$ (número de tipos) en vez de $N$; esa lectura literal se probó y da $F=0.275$ (tabla~\ref{tab:rejilla}),
+así que se adopta la forma estándar. He et al.\ usan, en su implementación \emph{loglizer} \parencite{loglizer},
+TF-IDF sin normalizar filas y $c_\alpha=3.2905$.
+
+\subsection{PCA paso a paso}
+El módulo \texttt{src/pca\_manual.py} implementa cada paso por separado:
+\begin{enumerate}
+\item \textbf{Centrado:} $X_c = X - \mathbf{1}\bar x^\top$. Xu et al.\ centran; sin centrar todo empeora (tabla~\ref{tab:rejilla}).
+\item \textbf{Escalado:} no se estandariza. Las columnas comparten unidad (número de mensajes) y estandarizar
+inflaría la varianza de eventos raros: con PCA de correlación se requieren 16 componentes para el 95\,\% y la
+exhaustividad cae a 0.38 (tabla~\ref{tab:rejilla}).
+\item \textbf{Covarianza:} $S = X_c^\top X_c/(N-1)$, de $29\times29$.
+\item \textbf{Valores y vectores propios:} $S v_k = \lambda_k v_k$ con \texttt{numpy.linalg.eigh} ($S$ es simétrica);
+orden descendente de $\lambda_k$.
+\item \textbf{Varianza explicada:} $\lambda_k/\sum_j\lambda_j$ y su acumulada; $k$ es el menor entero cuya acumulada
+alcanza el 95\,\% (Tabla~5 de Xu et al.).
+\item \textbf{Signo:} $v_k$ y $-v_k$ son igualmente válidos; se fija que la carga de mayor valor absoluto sea positiva.
+\item \textbf{Puntuaciones} $T = X_cV$ y verificaciones internas: traza de $S$ igual a $\sum\lambda_k$,
+$V^\top V=I$, $\operatorname{var}(T_k)=\lambda_k$ y reconstrucción exacta.
+\end{enumerate}
+Contra \texttt{sklearn.decomposition.PCA} en las tres matrices reales, la diferencia máxima en valores propios es
+$3.2\times10^{-11}$ y el coseno mínimo entre ejes homólogos 0.9999999999999987
+(\texttt{results/validacion\_sklearn.json}). Diecinueve pruebas automáticas cubren el \emph{parser}, el PCA
+(frente a NumPy, scikit-learn y SVD) y el detector (umbral calculado a mano y tasa de falsas alarmas $\approx\alpha$ con
+datos gaussianos simulados).
+
+\subsection{Detector de subespacio}
+Con $P=[v_1,\dots,v_k]$, el estadístico de cada bloque es
+\begin{equation}
+\mathrm{SPE}(y) = \lVert (I - PP^\top)(y-\bar y)\rVert_2^2 ,
+\end{equation}
+y el bloque es anómalo si $\mathrm{SPE}>Q_\alpha$, con
+\begin{equation}
+Q_\alpha=\phi_1\left[\frac{c_\alpha\sqrt{2\phi_2h_0^2}}{\phi_1}+1+\frac{\phi_2h_0(h_0-1)}{\phi_1^2}\right]^{1/h_0},\quad
+\phi_i=\sum_{j>k}\lambda_j^i,\quad h_0=1-\frac{2\phi_1\phi_3}{3\phi_2^2},
+\end{equation}
+$c_\alpha$ el percentil $1-\alpha$ de la normal estándar y $\alpha=0.001$ \parencite{jackson1979control,xu2009detecting}.
+El umbral resultante es $Q=3.895$ para conteos y $Q=0.108$ para TF-IDF + L2. El modelo se ajusta y se evalúa
+sobre todos los bloques, como en el artículo; las etiquetas sólo se usan para medir precisión, exhaustividad y $F$.
+
+% =====================================================================================
+\section{Resultados y contraste (F3)}\label{sec:res}
+
+\subsection{Varianza explicada y número de componentes}
+Xu et al.\ (Tabla~5) reportan $k=4$ al 95\,\% con conteos. La réplica obtiene también $k=4$ con conteos
+(acumulada 56.5, 78.2, 93.6 y 96.4\,\%) y $k=5$ con TF-IDF + L2 (48.7, 78.5, 90.3, 94.3 y 96.7\,\%),
+figura~\ref{fig:scree} y tabla~\ref{tab:var}. En ambos casos 4 o 5 de 29 dimensiones retienen más del 95\,\%:
+el PCA comprime de verdad (no se queda en un 50\,\% de varianza ni necesita casi tantas componentes como variables).
+El artículo no publica valores propios ni gráfico de sedimentación, así que el contraste se limita a $k$.
+
+\begin{figure}[ht]\centering
+\includegraphics[width=\linewidth]{f1_scree.pdf}
+\caption{Gráfico de sedimentación. Barras: porcentaje de varianza por componente; línea: acumulado; línea
+discontinua: 95\,\%; punteada: $k$ elegido.}\label{fig:scree}
+\end{figure}
+
+\begin{table}[ht]\centering\small
+\caption{Primeros ocho valores propios y varianza explicada.}\label{tab:var}
+\anchotabla{t2_varianza}
+\end{table}
+
+\subsection{Qué representa cada componente}
+Las cargas del subespacio normal TF-IDF + L2 (figura~\ref{fig:cargas}, tabla~\ref{tab:cargas}) describen los
+patrones típicos de composición del grupo de mensajes de un bloque:
+\begin{itemize}
+\item \textbf{CP1 (48.7\,\%): ciclo de borrado frente a lectura.} E23 (\emph{delete: is added to invalidSet}, en el
+\emph{namenode}) y E21 (\emph{Deleting block file}, en el \emph{datanode}) con cargas $+0.60$ y $+0.59$, frente a
+E3 (\emph{Served block}) y E4 con signo opuesto. Separa los bloques cuyo grupo está dominado por su borrado de los
+dominados por lecturas.
+\item \textbf{CP2 (29.9\,\%): lectura frente a escritura.} E3 y E4 (servir el bloque a un cliente) con $+0.49$ y $+0.46$
+frente a E9 y E26 (recibir y registrar las réplicas) con $-0.41$: qué parte del grupo corresponde a lecturas.
+\item \textbf{CP3 (11.7\,\%): verificación periódica.} E2 (\emph{Verification succeeded}, el escáner de bloques) con $+0.88$.
+\item \textbf{CP4 (4.0\,\%): lecturas fallidas frente a exitosas.} E4 (\emph{Got exception while serving}) $+0.82$ frente
+a E3 $-0.52$.
+\item \textbf{CP5 (2.4\,\%):} mezcla de E3, E2, E23 y E20 (\emph{Unexpected error trying to delete block}); no tiene
+una lectura limpia, y es el componente que cruza el 95\,\%.
+\end{itemize}
+Dos precauciones. Primero, una carga grande no significa que el evento sea «importante» para detectar anomalías:
+los componentes resumen cómo co-ocurren los eventos en el flujo \emph{normal}; la anomalía es lo que queda fuera
+de ellos. Segundo, la normalización L2 hace que los componentes describan la \emph{composición} del grupo, no su
+volumen. Con conteos crudos, en cambio, CP1 es casi sólo E3 (carga $+0.92$): el número de lecturas, que depende
+de la carga de trabajo y no de fallos, acapara el 50.4\,\% de la varianza total. Esa diferencia está en la raíz de
+la sección~\ref{sec:raw}.
+
+\begin{figure}[ht]\centering
+\includegraphics[width=\linewidth]{f2_cargas.pdf}
+\caption{Cargas de los cinco componentes del subespacio normal (TF-IDF + L2).}\label{fig:cargas}
+\end{figure}
+
+\begin{table}[ht]\centering\small
+\caption{Eventos con mayor carga absoluta en cada componente retenido (TF-IDF + L2).}\label{tab:cargas}
+\res{t5_cargas}
+\end{table}
+
+\subsection{Tabla 7 de Xu et al.: anomalías detectadas por tipo}
+Loghub no documenta qué código de anomalía corresponde a cada fila de la Tabla~7; la correspondencia se
+\emph{infirió} por los conteos (\texttt{src/common.py}): nueve filas coinciden exactas (la 1 como suma de dos
+códigos) y las filas 9 y 11 no se pueden separar, así que se fusionan. La tabla~\ref{tab:t7} y la
+figura~\ref{fig:t7} comparan.
+
+\begin{table}[ht]\centering\small
+\caption{Tabla~7 de Xu et al.\ (2009) y réplica: anomalías reales y detectadas por fila, con conteos (Raw) y con
+TF-IDF + L2. FP: falsos positivos.}\label{tab:t7}
+\anchotabla{t3_tabla7}
+\end{table}
+
+\begin{figure}[ht]\centering
+\includegraphics[width=\linewidth]{f4_tabla7.pdf}
+\caption{Fracción detectada por fila de la Tabla~7, en el artículo y en la réplica.}\label{fig:t7}
+\end{figure}
+
+Con TF-IDF + L2 la réplica coincide exactamente en ocho de las diez filas comparables (1, 2, 3, 4, 5, 6, 8 y 10).
+En la fila 7 detecta 683 de 724 frente a 650; en la fusionada 9+11, 118 de 119 frente a 196 de 197 (la diferencia
+absoluta es la de los 78 bloques que faltan en los datos públicos). En total: 16\,763 frente a 16\,808 detecciones
+y 1\,748 frente a 1\,746 falsos positivos. Con conteos crudos, en cambio, la réplica detecta 4\,374 frente a 10\,217,
+no detecta ninguna anomalía de las filas 2 y 3 (que Xu detecta completas) y produce 14\,496 falsos positivos
+frente a 1\,797.
+
+\subsection{Precisión, exhaustividad y F}
+\begin{table}[ht]\centering\small
+\caption{Métricas del artículo (calculadas a partir de su Tabla~7), de He et al.\ (Fig.~9(a)) y de la réplica.}\label{tab:met}
+\anchotabla{t4_metricas}
+\end{table}
+
+La tabla~\ref{tab:met} resume. TF-IDF + L2 reproduce el artículo a la tercera cifra ($F=0.948$ frente a 0.948).
+La configuración de \emph{loglizer} (TF-IDF centrado sin L2, $c_\alpha=3.2905$) da 0.975/0.636/0.770 sobre
+todos los bloques y 0.977/0.666/0.792 con la partición 50/50 de He et al., frente a sus 0.98/0.67/0.79. Que
+He et al.\ obtengan una exhaustividad mucho menor que Xu et al.\ (0.67 frente a 0.99) no es una contradicción:
+su implementación omite la normalización por longitud, y la tabla~\ref{tab:rejilla} muestra que ése es
+exactamente el efecto de quitarla.
+
+% =====================================================================================
+\section{Por qué divergen los conteos crudos}\label{sec:raw}
+
+La divergencia de la columna Raw no es ruido de muestreo: el \emph{bootstrap} de bloques (300 réplicas) da
+$k=4$ en el 100\,\% de las réplicas y $F=0.245$ con intervalo [0.240, 0.251] (tabla~\ref{tab:boot}). Es
+determinista y tiene dos causas identificables, ambas ligadas a decisiones que el artículo no documenta.
+
+\paragraph{1. El cuarto componente absorbe las anomalías de escritura.}
+Las anomalías de las filas 2 y 3 («Write exception client give up», «Write failed at beginning») son bloques cuya
+escritura nunca se completó: E9, E11 y E26 valen 0, frente a 3 en los bloques normales (tabla~\ref{tab:mec}).
+Con conteos crudos y 29 columnas, la regla del 95\,\% da $k=4$ y el cuarto componente es precisamente el de la ruta
+de escritura (cargas de E26, E11 y E9: $+0.65$, $+0.44$ y $+0.44$). Así, entre el 92 y el 94\,\% de la desviación de esos
+bloques respecto de la media cae dentro del subespacio normal (frente a 37--39\,\% con $k=3$) y su SPE queda por
+debajo del umbral (mediana de SPE$/Q$ de 0.87 y 0.71): el modelo «explica» la anomalía como variación normal y
+no detecta ninguna (tabla~\ref{tab:rawfilas}, columna $k=4$). Con $k=3$ o $k=5$ las 3\,225 y 2\,950 se detectan completas.
+
+\begin{table}[ht]\centering\small
+\caption{Ruta de escritura de las anomalías de las filas 2 y 3 frente a los bloques normales (medias de conteo).}\label{tab:mec}
+\res{t13_raw_mecanismo}
+\end{table}
+
+\paragraph{2. La columna E2 genera la mayoría de los falsos positivos y desplaza $k$.}
+E2 («Verification succeeded») registra las verificaciones periódicas del escáner de bloques, un proceso ajeno al
+ciclo de escritura. Vale entre 0 y 4 y aporta el 2.7\,\% de la varianza total, lo justo para que la acumulada al
+tercer componente (93.6\,\%) no llegue al 95\,\%. Además, 11\,249 de los 14\,496 falsos positivos son bloques normales
+con E2 = 3 (tabla~\ref{tab:e2}). Si se omite E2 ---lo que haría coherente $n=28$ de la Tabla~5 con los 29 tipos del
+texto---, la regla del 95\,\% da $k=3$ y la réplica obtiene 10\,173 detecciones y 1\,793 falsos positivos, frente a
+10\,217 y 1\,797 del artículo; fila por fila la distancia $L_1$ al perfil de Xu baja de 6\,655 a 100
+(tabla~\ref{tab:rawfilas}). De las 29 columnas, omitir E2 es la que más acerca el resultado (tabla~\ref{tab:col}).
+
+\begin{table}[ht]\centering\small
+\caption{Detector Raw: detecciones por fila de la Tabla~7 según $k$ y sin la columna E2, frente a la columna Raw del artículo.}\label{tab:rawfilas}
+\res{t12_raw_filas}
+\end{table}
+
+\begin{table}[ht]\centering\small
+\caption{Falsos positivos del detector Raw según el valor de E2 en los bloques normales.}\label{tab:e2}
+\res{t14_raw_e2}
+\end{table}
+
+\begin{table}[ht]\centering\small
+\caption{Detector Raw al omitir una columna: las seis omisiones que más acercan el perfil por filas al del artículo.}\label{tab:col}
+\res{t8_columnas}
+\end{table}
+
+\paragraph{Lectura.} La evidencia es fuerte pero no concluyente sobre \emph{cuál} columna omitió Xu: el artículo no lo
+dice y omitir E3 o E26 también acerca el resultado (distancias 264 y 267). Lo que sí queda demostrado es que la
+columna Raw es reproducible con 28 columnas y que, con 29, el detector de conteos está en un filo de navaja: con
+$k$ = 4, 5 y 6 la $F$ salta de 0.245 a 0.715 y a 0.935 (tabla~\ref{tab:k}). Los valores propios cuarto y quinto
+(0.354 y 0.298) están muy próximos, y la regla del 95\,\% elige entre ellos por la varianza de un evento de
+mantenimiento. TF-IDF + L2 no tiene este problema porque el IDF y la normalización quitan peso al volumen de
+lecturas, que en conteos crudos domina la varianza.
+
+% =====================================================================================
+\section{Sensibilidad y robustez}\label{sec:sens}
+
+\paragraph{Diseño del preprocesamiento.} La tabla~\ref{tab:rejilla} cruza cinco representaciones con centrado, sin
+centrado y estandarización, y con los dos valores de $c_\alpha$. Sólo TF-IDF + L2 centrado alcanza $F\approx0.95$;
+quitar la L2 baja la exhaustividad a 0.64 (el resultado de He et al.), no centrar la baja a 0.78 y estandarizar
+la hunde. El valor de $c_\alpha$ casi no importa con TF-IDF + L2 (0.948 frente a 0.948).
+
+\begin{table}[ht]\centering\small
+\caption{Rejilla de preprocesamiento ($\alpha=0.001$).}\label{tab:rejilla}
+\anchotabla{t6_rejilla}
+\end{table}
+
+\paragraph{Número de componentes.} Con TF-IDF + L2 el $k$ del 95\,\% (5) es también el de mayor $F$, con 4 y 6 cerca
+(0.935 y 0.909; con $k=6$ la precisión sube a 0.999 a costa de exhaustividad). Con conteos crudos la curva es errática
+(figura~\ref{fig:k}, tabla~\ref{tab:k}).
+
+\begin{figure}[ht]\centering
+\includegraphics[width=\linewidth]{f5_k.pdf}
+\caption{Precisión, exhaustividad y $F$ según el número de componentes del subespacio normal.}\label{fig:k}
+\end{figure}
+
+\begin{table}[ht]\centering\small
+\caption{Métricas según $k$ ($k=1,\dots,8$); la flecha marca el $k$ de la regla del 95\,\%.}\label{tab:k}
+\anchotabla{t7_k}
+\end{table}
+
+\paragraph{Supuesto gaussiano del umbral.} $Q_\alpha$ supone residuos gaussianos; entonces la tasa de falsas alarmas en
+bloques normales debería ser $\approx\alpha$. No lo es: con $\alpha=0.001$ la observada es 0.0260 con conteos (26 veces la
+nominal) y 0.0031 con TF-IDF + L2 (tabla~\ref{tab:alfa}, figura~\ref{fig:alfa}). Con datos discretos (589 vectores
+distintos) el supuesto no se cumple; el umbral funciona como regla práctica, no como nivel de confianza. El artículo
+no lo advierte.
+
+\begin{table}[ht]\centering\small
+\caption{Nivel $\alpha$ nominal frente a la tasa de falsas alarmas observada en bloques normales.}\label{tab:alfa}
+\res{t9_alfa}
+\end{table}
+
+\begin{figure}[ht]\centering
+\includegraphics[width=0.55\linewidth]{f6_alfa.pdf}
+\caption{Tasa de falsas alarmas observada frente a $\alpha$ nominal (escala log--log).}\label{fig:alfa}
+\end{figure}
+
+\paragraph{Corte de la muestra.} La tabla~\ref{tab:corte} confirma que el resultado no depende del orden de las filas,
+que se sostiene fuera de muestra con una partición al azar ($F=0.949$) y que ajustar sólo con bloques normales lo
+reduce a 0.849. La partición cronológica, en cambio, lo derrumba (sección~\ref{sec:corte}).
+
+\begin{table}[ht]\centering\small
+\caption{Pruebas de corte transversal y de partición (TF-IDF + L2).}\label{tab:corte}
+\anchotabla{t10_corte}
+\end{table}
+
+\paragraph{Incertidumbre muestral.} El \emph{bootstrap} de bloques (tabla~\ref{tab:boot}) da intervalos estrechos y $k$
+estable en ambas representaciones: las diferencias con el artículo no son de muestreo.
+
+\begin{table}[ht]\centering\small
+\caption{\emph{Bootstrap} de bloques (300 réplicas, semilla 20091011): mediana e intervalo del 95\,\%.}\label{tab:boot}
+\anchotabla{t11_bootstrap}
+\end{table}
+
+% =====================================================================================
+\section{Análisis y conclusiones}\label{sec:concl}
+
+\begin{enumerate}
+\item \textbf{Datos.} La base es pública, con licencia abierta y suma de verificación; nuestro \emph{parser} la
+reconstruye sin una sola diferencia frente a Loghub. Difiere de la del artículo en 78 bloques, todos de dos filas de
+la Tabla~7.
+\item \textbf{Resultado principal: replicable y robusto.} El detector TF-IDF + L2 reproduce la Tabla~7 (ocho filas
+exactas, $F=0.948$ frente a 0.948), con $k$ estable en el \emph{bootstrap}, insensible a $c_\alpha$ y válido fuera de muestra
+con una partición al azar.
+\item \textbf{Resultado secundario: replicable sólo con una decisión no documentada.} La columna Raw se reproduce
+(10\,173/1\,793 frente a 10\,217/1\,797) si se omite el evento E2, lo que hace coherente el $n=28$ de la Tabla~5 con
+los 29 tipos del texto. Con 29 columnas el detector de conteos es inestable respecto de $k$. Esta inconsistencia interna
+del artículo y su efecto son la principal aportación crítica de la réplica.
+\item \textbf{Réplica de He et al.} Se reproduce su Fig.~9(a) (0.977/0.666/0.792 frente a 0.98/0.67/0.79) y se explica su
+menor exhaustividad: \emph{loglizer} omite la normalización por longitud.
+\item \textbf{Supuestos.} El umbral $Q$ no controla la tasa de falsas alarmas en datos de conteo y la evaluación del
+artículo es dentro de muestra; con una partición cronológica el detector se degrada por deriva del patrón normal.
+Ninguna de las dos cosas invalida el método, pero el artículo debería advertirlas.
+\item \textbf{PCA bien empleado.} Es corte transversal (bloques intercambiables), retiene más del 95\,\% de la varianza con
+4 o 5 de 29 dimensiones, se aplica sin estandarizar a variables con unidad común y sus componentes tienen
+interpretación operativa (borrado, lectura frente a escritura, verificación, lecturas fallidas).
+\end{enumerate}
+
+\FloatBarrier
+\printbibliography[heading=bibintoc,title={Referencias}]
+
+\appendix
+% =====================================================================================
+\section{Anexo técnico: reproducción}\label{sec:anexo}
+
+Repositorio: \repourl. Contiene los guiones, las pruebas, los resultados y las figuras; los datos crudos se
+descargan de Zenodo (no se versionan por tamaño), y se incluye \texttt{data/processed/distinct\_vectors.csv}
+(los 589 vectores distintos con su multiplicidad) para reconstruir la matriz sin descargar nada.
+
+\begin{verbatim}
+python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt
+.venv/bin/python main.py   # descarga, MD5, parser y análisis completo
+\end{verbatim}
+\noindent MD5 del zip (Zenodo): \texttt{76a24b4d9a6164d543fb275f89773260}.
+
+\begin{center}\small
+\begin{tabular}{lp{9.2cm}r}
+\toprule
+Paso & Qué hace & Tiempo \\
+\midrule
+\texttt{src/data.py} & descomprime, analiza 11.2 M líneas, audita frente a Loghub (t1) & 85--140 s \\
+\texttt{src/replicate.py} & PCA, validación con scikit-learn, Tablas 5 y 7, métricas, cargas (t2--t5, f1--f4) & $\approx$5 s \\
+\texttt{src/sensitivity.py} & rejilla, $k$, columnas, $\alpha$, corte, \emph{bootstrap} (t6--t11, f5--f6) & $\approx$15 s \\
+\texttt{src/raw\_diagnosis.py} & diagnóstico de la columna Raw (t12--t14) & $\approx$3 s \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Todas las cifras del texto salen de \texttt{results/} (tablas \texttt{.tex} incluidas con \verb|\input|) y las
+del artículo de \texttt{src/paper\_reference.py}, que las transcribe con página y tabla. El único paso aleatorio
+(particiones y \emph{bootstrap}) usa la semilla 20091011; repetir el análisis produce ficheros idénticos.
+
+\end{document}

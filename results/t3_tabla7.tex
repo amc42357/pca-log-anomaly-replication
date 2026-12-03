@@ -1,0 +1,18 @@
+\begin{tabular}{llrrrrrr}
+\toprule
+Fila & Anomalía (Xu et al.) & Real Xu & Real réplica & Raw Xu & Raw réplica & TF-IDF Xu & TF-IDF réplica \\
+\midrule
+1 & Namenode not updated after deleting block & 4,297 & 4,297 & 475 & 614 & 4,297 & 4,297 \\
+2 & Write exception client give up & 3,225 & 3,225 & 3,225 & 0 & 3,225 & 3,225 \\
+3 & Write failed at beginning & 2,950 & 2,950 & 2,950 & 0 & 2,950 & 2,950 \\
+4 & Replica immediately deleted & 2,809 & 2,809 & 2,803 & 2,806 & 2,788 & 2,788 \\
+5 & Received block that does not belong to any file & 1,240 & 1,240 & 20 & 96 & 1,228 & 1,228 \\
+6 & Redundant addStoredBlock & 953 & 953 & 33 & 49 & 953 & 953 \\
+7 & Delete a block that no longer exists on data node & 724 & 724 & 18 & 190 & 650 & 683 \\
+8 & Empty packet for block & 476 & 476 & 476 & 476 & 476 & 476 \\
+10 & Replication Monitor timedout & 45 & 45 & 37 & 37 & 45 & 45 \\
+9+11 & Receive block exception + other anomalies & 197 & 119 & 180 & 106 & 196 & 118 \\
+ & Total & 16,916 & 16,838 & 10,217 & 4,374 & 16,808 & 16,763 \\
+FP & Falsos positivos & --- & --- & 1,797 & 14,496 & 1,746 & 1,748 \\
+\bottomrule
+\end{tabular}

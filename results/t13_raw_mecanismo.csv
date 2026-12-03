@@ -1,0 +1,6 @@
+Evento,Plantilla,Media normales,Media fila 2,Media fila 3
+E9,Received block of size from,3.0,0.0,0.0
+E11,PacketResponder for block terminating,3.0,0.0,0.0
+E26,addStoredBlock: blockMap updated: is added to size,3.008627376514404,0.0,0.0
+E3,Served block to,0.746805488129296,0.0,0.0
+E4,Got exception while serving to,0.623313621975447,0.0,0.0

@@ -1,0 +1,30 @@
+.venv/
+__pycache__/
+*.pyc
+.ruff_cache/
+.DS_Store
+# Raw and bulky intermediate data stay out of git (see docs/datos.md for provenance)
+data/raw/
+data/processed/*.csv
+data/processed/*.npz
+!data/processed/distinct_vectors.csv
+# Third-party article PDFs (copyright): download them with docs/articulos/README.md
+docs/articulos/*.pdf
+reports/*.aux
+reports/*.log
+reports/*.out
+reports/*.toc
+reports/*.fls
+reports/*.fdb_latexmk
+reports/*.synctex.gz
+reports/*.bbl
+reports/*.blg
+reports/*.run.xml
+reports/*.bcf
+# Local tooling and editor leftovers
+.coverage
+.mypy_cache/
+.ipynb_checkpoints/
+*.egg-info/
+.env
+reports/*.xdv

@@ -1,0 +1,142 @@
+# Replicabilidad del detector de anomalías por PCA de Xu et al. (2009) sobre los registros de HDFS
+
+Réplica completa y automatizada del detector de problemas en sistemas a gran escala que Xu et al. (2009)
+construyen con **análisis de componentes principales (PCA)** sobre los registros de consola de HDFS. Se
+contrastan las cifras publicadas con las obtenidas y se explican las diferencias.
+
+| | |
+|---|---|
+| **Autor** | Armando Morales Carmona (trabajo individual) |
+| **Programa** | Doctorado en Investigación e Inteligencia Artificial, COCID |
+| **Materias** | DI102 · Fundamentos matemáticos para la IA (reporte y difusión) · DI104 · Programación avanzada para ciencia de datos (repositorio reproducible) |
+| **Proyecto** | Replicabilidad aplicada del análisis de componentes principales en la investigación científica |
+| **Reporte** | [`reports/main.pdf`](reports/main.pdf) (14 páginas, en español) |
+| **Academia.edu** | el enlace se añade al publicar el reporte; es la misma versión que `reports/main.pdf` |
+
+## Objetivo
+
+Comprobar si el resultado central de Xu et al. (2009) se puede reproducir con los datos públicos y con un
+PCA programado paso a paso. Para eso se reconstruye la matriz de datos desde los registros originales, se
+repiten el PCA y el detector, se comparan la varianza explicada, los valores propios, las cargas y las
+métricas con las tablas del artículo, y se diagnostican las discrepancias.
+
+## Artículos replicados
+
+- **Xu, W., Huang, L., Fox, A., Patterson, D. y Jordan, M. I. (2009).** *Detecting large-scale system
+  problems by mining console logs.* SOSP '09, ACM, pp. 117–132.
+  DOI [10.1145/1629575.1629587](https://doi.org/10.1145/1629575.1629587). Artículo principal: Tablas 5 y 7.
+- **He, S., Zhu, J., He, P. y Lyu, M. R. (2016).** *Experience Report: System Log Analysis for Anomaly
+  Detection.* ISSRE 2016, IEEE, pp. 207–218. DOI [10.1109/ISSRE.2016.21](https://doi.org/10.1109/ISSRE.2016.21).
+  Réplica independiente previa: Fig. 9(a).
+
+## Datos
+
+- **Fuente:** Loghub, conjunto **HDFS_v1** (11.2 millones de líneas de registro; 575 061 bloques, 16 838
+  anómalos), Zenodo DOI [10.5281/zenodo.8196385](https://doi.org/10.5281/zenodo.8196385).
+- **Obtención:** `main.py` descarga `HDFS_v1.zip` (178 MiB) en `data/raw/` y verifica su MD5
+  (`76a24b4d9a6164d543fb275f89773260`). No hace falta registrarse.
+- **En el repositorio:** sólo `data/processed/distinct_vectors.csv`, una tabla agregada con los 589 vectores
+  de conteo distintos y su multiplicidad. Basta para rehacer el PCA sin descargar nada (ver el cuaderno).
+- Procedencia, licencia, tamaños y auditoría: [`docs/datos.md`](docs/datos.md).
+
+## Requisitos
+
+- **Python 3.12** (fijado en `.python-version`) con las versiones exactas de `requirements.txt`.
+- Unos 2 GB libres en disco para los datos crudos descomprimidos.
+- Para abrir el cuaderno: JupyterLab (`pip install jupyterlab`).
+
+## Instalación
+
+```bash
+git clone https://github.com/amc42357/pca-log-anomaly-replication.git
+cd pca-log-anomaly-replication
+python3.12 -m venv .venv
+source .venv/bin/activate          # en Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+## Ejecución
+
+Orden recomendado. Todas las rutas son relativas a la raíz del repositorio.
+
+| paso | comando | qué produce | tiempo aprox. |
+|---|---|---|---|
+| 1. Recorrido guiado (sin descargar datos) | `jupyter lab notebooks/01_pca_paso_a_paso.ipynb` | PCA a mano, contraste con `results/t2_varianza.csv`, $k$ = 4 | 10 s |
+| 2. Análisis completo | `python main.py` | descarga y verifica los datos y escribe `results/` y `figures/` | 2–3 min |
+
+`python main.py --list` muestra los pasos del análisis y qué escribe cada uno; `python main.py --from
+replicate` empieza en un paso posterior si los datos ya se procesaron. Los pasos aleatorios (*bootstrap*,
+particiones) usan la semilla fija 20091011: dos ejecuciones dan las mismas tablas y figuras. El reporte
+(`reports/main.tex`) toma sus tablas y figuras directamente de `results/` y `figures/`; se compila con
+LuaLaTeX y biber (`cd reports && latexmk -lualatex main.tex`).
+
+## Estructura del repositorio
+
+```text
+.
+├── README.md                 este documento
+├── LICENSE                   licencia MIT del código
+├── LICENSE-CONTENIDO.md      licencia CC BY 4.0 del texto y las figuras; datos de terceros
+├── main.py                   punto de entrada del análisis (datos → réplica → sensibilidad → diagnóstico)
+├── requirements.txt          dependencias con versiones exactas
+├── data/
+│   ├── raw/                  HDFS_v1.zip y su contenido (se descargan; fuera de git)
+│   └── processed/            matriz bloque × evento (se regenera) y distinct_vectors.csv (versionado)
+├── notebooks/
+│   └── 01_pca_paso_a_paso.ipynb   recorrido del PCA desde un kernel limpio
+├── src/                      módulos del análisis (código en inglés)
+│   ├── log_parsing.py        plantillas de mensaje → matriz bloque × evento
+│   ├── data.py               verificación del zip, parser y auditoría frente a Loghub (t1)
+│   ├── pca_manual.py         PCA paso a paso, TF-IDF, umbral Q y error de predicción (SPE)
+│   ├── common.py             variantes de variables; filas de la Tabla 7 ↔ códigos de Loghub
+│   ├── paper_reference.py    cifras de los artículos, con página y tabla
+│   ├── replicate.py          Tablas 5 y 7, métricas, cargas; figuras f1–f4
+│   ├── sensitivity.py        rejilla de diseño, k, columnas, α, cortes, bootstrap; f5–f6
+│   ├── raw_diagnosis.py      por qué diverge la variante de conteos crudos (t12–t14)
+│   └── utils.py              rutas, tablas LaTeX y estilo de figuras
+├── results/                  tablas t1–t14 (.csv y .tex) y JSON de auditoría y réplica (generados)
+├── figures/                  figuras f1–f6 (PDF y PNG, generadas)
+├── reports/
+│   ├── main.tex              fuente del reporte (toma tablas y figuras de results/ y figures/)
+│   └── main.pdf              reporte final
+└── docs/
+    ├── datos.md              procedencia, licencia, sumas de verificación y auditoría de los datos
+    ├── metodos.md            PCA paso a paso, detector SPE/Q y decisiones de diseño
+    ├── referencias.bib       bibliografía del reporte
+    ├── articulos/README.md   dónde obtener los PDF de los artículos (no se incluyen)
+    └── presentacion/         diapositivas de la exposición (.pptx y .pdf)
+```
+
+Los datos originales (`data/raw/`) y los derivados (`data/processed/`, `results/`, `figures/`) están
+separados; todo lo derivado se regenera con código y nada se copia a mano al reporte.
+
+## Resultados principales
+
+| | artículo | réplica |
+|---|---|---|
+| Componentes para el 95 % de la varianza (conteos) | 4 (Tabla 5) | 4 |
+| TF-IDF + L2: anomalías detectadas / falsos positivos | 16 808 / 1 746 | 16 763 / 1 748 |
+| TF-IDF + L2: medida F | 0.948 | 0.948 |
+| Conteos crudos: detectadas / falsos positivos (29 columnas) | 10 217 / 1 797 | 4 374 / 14 496 |
+| Conteos crudos sin la columna E2 (28 columnas) | 10 217 / 1 797 | 10 173 / 1 793 |
+| He et al. (2016): precisión / exhaustividad / F | 0.98 / 0.67 / 0.79 | 0.977 / 0.666 / 0.792 |
+
+- El *parser* reconstruye la matriz de Loghub sin una sola fila distinta.
+- El PCA programado a mano coincide con scikit-learn (diferencia máxima de 3 × 10⁻¹¹ en valores propios).
+- El resultado principal (TF-IDF + L2) se replica. La variante de conteos crudos sólo coincide al quitar
+  la columna E2: el artículo dice usar 28 tipos de mensaje y describe 29. Detalle en la §5 del reporte y en
+  `results/t12`–`t14`.
+
+## Cómo citar
+
+Morales Carmona, A. (2026). *Replicabilidad del detector de anomalías por PCA de Xu et al. (2009) sobre
+los registros de HDFS* [repositorio de código]. https://github.com/amc42357/pca-log-anomaly-replication
+
+Si usa los datos, cite también a Xu et al. (2009) y a Zhu et al. (2023,
+Loghub), como pide la licencia del conjunto.
+
+## Licencia
+
+Código bajo MIT ([`LICENSE`](LICENSE)); texto, reporte, figuras y tablas bajo CC BY 4.0. Los datos de
+Loghub y los PDF de los artículos no se redistribuyen. Detalle en
+[`LICENSE-CONTENIDO.md`](LICENSE-CONTENIDO.md).

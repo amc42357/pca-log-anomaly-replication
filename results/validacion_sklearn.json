@@ -1,0 +1,26 @@
+[
+  {
+    "matrix": "raw",
+    "max_abs_diff_eigenvalues": 5.001332681331405e-12,
+    "max_abs_diff_variance_ratio": 4.087286065157514e-13,
+    "min_abs_cosine_components_nonnull": 0.9999999999999992,
+    "trace_check": 8.881784197001252e-15,
+    "orthonormality_check": 1.3322676295501878e-15
+  },
+  {
+    "matrix": "tfidf_l2",
+    "max_abs_diff_eigenvalues": 2.382399832967508e-13,
+    "max_abs_diff_variance_ratio": 3.470973508612474e-13,
+    "min_abs_cosine_components_nonnull": 0.9999999999999987,
+    "trace_check": 2.7755575615628914e-15,
+    "orthonormality_check": 1.7763568394002505e-15
+  },
+  {
+    "matrix": "tfidf",
+    "max_abs_diff_eigenvalues": 3.214850607946573e-11,
+    "max_abs_diff_variance_ratio": 8.464062783986037e-13,
+    "min_abs_cosine_components_nonnull": 0.9999999999999989,
+    "trace_check": 2.1884716261411086e-12,
+    "orthonormality_check": 1.7763568394002505e-15
+  }
+]
