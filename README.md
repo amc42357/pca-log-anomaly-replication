@@ -100,6 +100,7 @@ LuaLaTeX y biber (`cd reports && latexmk -lualatex main.tex`).
 │   ├── main.tex              fuente del reporte (toma tablas y figuras de results/ y figures/)
 │   └── main.pdf              reporte final
 └── docs/
+    ├── bitacora.md           bitácora de experimentos (ID, fecha, variante, métrica, semilla, estado)
     ├── datos.md              procedencia, licencia, sumas de verificación y auditoría de los datos
     ├── metodos.md            PCA paso a paso, detector SPE/Q y decisiones de diseño
     ├── referencias.bib       bibliografía del reporte
@@ -128,7 +129,7 @@ separados. Todo lo derivado se regenera con código; las tablas y figuras del re
 - El resultado principal (TF-IDF + L2) se replica. La variante de conteos crudos depende de decisiones que el
   artículo no documenta: lo que más se acerca es quitar la columna E2 (el artículo dice usar 28 tipos de mensaje
   y describe 29), aunque así k baja a 3; con las 29 columnas y k = 5 también se acerca. Con los datos públicos
-  no se puede saber cuál usó. Detalle en la §5 del reporte y en `results/t8`, `t12`–`t14`.
+  no se puede saber cuál usó. Detalle en la §4.5 del reporte y en `results/t8`, `t12`–`t14`.
 
 ## Cómo citar
 

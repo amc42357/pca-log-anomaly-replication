@@ -14,3 +14,8 @@ Para revisar las cifras transcritas en `src/paper_reference.py`, descárguelos a
 Páginas usadas (ver `src/paper_reference.py`): Xu et al., Tablas 5, 6 y 7 y Secs. 5 y 6.3 (páginas
 del PDF de autor); He et al., Tabla I, Secs. III-D-2 y IV-A y Fig. 9(a) (páginas de las actas).
 Los enlaces se comprobaron el 2026-11-24.
+
+## Gestor de referencias
+
+Todas las referencias del reporte están en [`docs/referencias.bib`](../referencias.bib) (BibLaTeX), que se
+importa tal cual en Zotero o Mendeley. La colección pública del gestor se enlaza aquí al publicar el reporte.

@@ -95,8 +95,8 @@ principal (Tablas~5 y~7) y He et al.\ como réplica independiente previa (Fig.~9
 \subsection{Objetivo y estructura}
 El objetivo no es mejorar el detector sino reproducirlo y explicar cada diferencia. La sección~\ref{sec:datos}
 reconstruye los datos (F1); la~\ref{sec:metodo} desarrolla el PCA paso a paso y el detector (F2); la~\ref{sec:res}
-contrasta los resultados con los del artículo (F3); la~\ref{sec:raw} diagnostica la divergencia de los conteos
-crudos; la~\ref{sec:sens} prueba la robustez; la~\ref{sec:concl} emite el juicio de replicabilidad. El
+contrasta los resultados con los del artículo (F3); la subsección~\ref{sec:raw} diagnostica la divergencia de los conteos
+crudos y la~\ref{sec:sens} prueba la robustez; la sección~\ref{sec:concl} emite el juicio de replicabilidad. El
 anexo~\ref{sec:anexo} explica cómo reproducirlo todo.
 
 % =====================================================================================
@@ -294,7 +294,7 @@ su implementación omite la normalización por longitud, y la tabla~\ref{tab:rej
 exactamente el efecto de quitarla.
 
 % =====================================================================================
-\section{Por qué divergen los conteos crudos}\label{sec:raw}
+\subsection{Por qué divergen los conteos crudos}\label{sec:raw}
 
 La divergencia de la columna Raw no es ruido de muestreo: el \emph{bootstrap} de bloques (300 réplicas) da
 $k=4$ en el 100\,\% de las réplicas y $F=0.245$ con intervalo [0.240, 0.251] (tabla~\ref{tab:boot}). Es
@@ -347,7 +347,7 @@ mantenimiento. TF-IDF + L2 no tiene este problema porque el IDF y la normalizaci
 lecturas, que en conteos crudos domina la varianza.
 
 % =====================================================================================
-\section{Sensibilidad y robustez}\label{sec:sens}
+\subsection{Sensibilidad y robustez}\label{sec:sens}
 
 \paragraph{Diseño del preprocesamiento.} La tabla~\ref{tab:rejilla} cruza cinco representaciones con centrado, sin
 centrado y estandarización, y con los dos valores de $c_\alpha$. Sólo TF-IDF + L2 centrado alcanza $F\approx0.95$;
