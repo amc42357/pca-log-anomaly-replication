@@ -179,9 +179,9 @@ $V^\top V=I$, $\operatorname{var}(T_k)=\lambda_k$ y reconstrucción exacta.
 \end{enumerate}
 Contra \texttt{sklearn.decomposition.PCA} en las tres matrices reales, la diferencia máxima en valores propios es
 $3.2\times10^{-11}$ y el coseno mínimo entre ejes homólogos 0.9999999999999987
-(\texttt{results/validacion\_sklearn.json}). Diecinueve pruebas automáticas cubren el \emph{parser}, el PCA
-(frente a NumPy, scikit-learn y SVD) y el detector (umbral calculado a mano y tasa de falsas alarmas $\approx\alpha$ con
-datos gaussianos simulados).
+(\texttt{results/validacion\_sklearn.json}). El cuaderno \texttt{notebooks/01\_pca\_paso\_a\_paso.ipynb}
+repite estos pasos a mano sobre los vectores agregados y comprueba que los valores propios coinciden con la
+tabla del \emph{pipeline}.
 
 \subsection{Detector de subespacio}
 Con $P=[v_1,\dots,v_k]$, el estadístico de cada bloque es
@@ -432,7 +432,7 @@ interpretación operativa (borrado, lectura frente a escritura, verificación, l
 % =====================================================================================
 \section{Anexo técnico: reproducción}\label{sec:anexo}
 
-Repositorio: \repourl. Contiene los guiones, las pruebas, los resultados y las figuras; los datos crudos se
+Repositorio: \repourl. Contiene el código, el cuaderno, los resultados y las figuras; los datos crudos se
 descargan de Zenodo (no se versionan por tamaño), y se incluye \texttt{data/processed/distinct\_vectors.csv}
 (los 589 vectores distintos con su multiplicidad) para reconstruir la matriz sin descargar nada.
 
