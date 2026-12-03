@@ -43,9 +43,10 @@ bloques y 29 tipos de evento); nuestro \emph{parser} reconstruye la matriz de Lo
 distinta. El PCA se programa paso a paso y coincide con scikit-learn con diferencias de hasta $3.2\times10^{-11}$. Con la variante
 TF-IDF normalizada por longitud, la réplica reproduce la Tabla~7 del artículo: ocho de diez filas comparables
 coinciden exactas y la medida F es 0.948 en ambos casos. La variante con conteos crudos diverge (4\,374
-anomalías detectadas frente a 10\,217); el diagnóstico muestra que se debe a una columna que el artículo
-no documenta (dice usar 28 tipos de mensaje y describe 29): sin el evento E2 («Verification succeeded»)
-la réplica da 10\,173 detecciones y 1\,793 falsos positivos frente a 10\,217 y 1\,797. Frente a He et al.\
+anomalías detectadas frente a 10\,217); el diagnóstico la atribuye a decisiones que el artículo no
+documenta (dice usar 28 tipos de mensaje y describe 29). Lo que más se acerca es omitir el evento E2
+(«Verification succeeded»): 10\,173 detecciones y 1\,793 falsos positivos frente a 10\,217 y 1\,797, aunque la
+regla del 95\,\% da entonces $k=3$ y no 4; con las 29 columnas y $k=5$ también se acerca (10\,360 y 1\,796). Frente a He et al.\
 se obtiene 0.977/0.666/0.792 de precisión/exhaustividad/F frente a 0.98/0.67/0.79. Se concluye que el
 resultado principal es replicable y robusto, mientras que el de conteos crudos depende de forma crítica
 de decisiones no descritas.
@@ -148,6 +149,10 @@ esta limitación; es un límite del diseño de evaluación, no un mal uso del PC
 % =====================================================================================
 \section{Metodología computacional (F2)}\label{sec:metodo}
 
+\paragraph{Entorno.} Python 3.12 con NumPy 2.5.5, pandas 3.1.1, SciPy 1.18.1, scikit-learn 1.9.1 y Matplotlib 3.11.2
+(versiones exactas en \texttt{requirements.txt}); el reporte se compone con LuaLaTeX y biber. El análisis completo
+corre en una computadora portátil en unos tres minutos.
+
 \subsection{Variables}
 Sea $Y\in\mathbb{N}^{N\times p}$ la matriz de conteos ($N=575\,061$ bloques, $p=29$ tipos). Xu et al.\ comparan
 dos representaciones (Tabla~7): los conteos crudos («Raw») y TF-IDF normalizado por longitud: con
@@ -238,7 +243,7 @@ Dos precauciones. Primero, una carga grande no significa que el evento sea «imp
 los componentes resumen cómo co-ocurren los eventos en el flujo \emph{normal}; la anomalía es lo que queda fuera
 de ellos. Segundo, la normalización L2 hace que los componentes describan la \emph{composición} del grupo, no su
 volumen. Con conteos crudos, en cambio, CP1 es casi sólo E3 (carga $+0.92$): el número de lecturas, que depende
-de la carga de trabajo y no de fallos, acapara el 50.4\,\% de la varianza total. Esa diferencia está en la raíz de
+de la carga de trabajo y no de fallos, hace que la columna E3 sola concentre el 50.4\,\% de la varianza total. Esa diferencia está en la raíz de
 la sección~\ref{sec:raw}.
 
 \begin{figure}[ht]\centering
@@ -411,9 +416,10 @@ la Tabla~7.
 \item \textbf{Resultado principal: replicable y robusto.} El detector TF-IDF + L2 reproduce la Tabla~7 (ocho filas
 exactas, $F=0.948$ frente a 0.948), con $k$ estable en el \emph{bootstrap}, insensible a $c_\alpha$ y válido fuera de muestra
 con una partición al azar.
-\item \textbf{Resultado secundario: replicable sólo con una decisión no documentada.} La columna Raw se reproduce
-(10\,173/1\,793 frente a 10\,217/1\,797) si se omite el evento E2, lo que hace coherente el $n=28$ de la Tabla~5 con
-los 29 tipos del texto. Con 29 columnas el detector de conteos es inestable respecto de $k$. Esta inconsistencia interna
+\item \textbf{Resultado secundario: replicable sólo con decisiones no documentadas.} La columna Raw se acerca al
+artículo si se omite el evento E2 (10\,173/1\,793 frente a 10\,217/1\,797, con $k=3$ en lugar de 4), lo que haría coherente
+el $n=28$ de la Tabla~5 con los 29 tipos del texto, o si se conservan las 29 columnas con $k=5$ (10\,360/1\,796). Con los
+datos públicos no se puede saber cuál de las dos decisiones tomó el artículo: el detector de conteos es inestable respecto de $k$. Esta inconsistencia interna
 del artículo y su efecto son la principal aportación crítica de la réplica.
 \item \textbf{Réplica de He et al.} Se reproduce su Fig.~9(a) (0.977/0.666/0.792 frente a 0.98/0.67/0.79) y se explica su
 menor exhaustividad: \emph{loglizer} omite la normalización por longitud.
@@ -457,6 +463,6 @@ Paso & Qué hace & Tiempo \\
 
 Todas las cifras del texto salen de \texttt{results/} (tablas \texttt{.tex} incluidas con \verb|\input|) y las
 del artículo de \texttt{src/paper\_reference.py}, que las transcribe con página y tabla. El único paso aleatorio
-(particiones y \emph{bootstrap}) usa la semilla 20091011; repetir el análisis produce ficheros idénticos.
+(particiones y \emph{bootstrap}) usa la semilla 20091011; repetir el análisis produce tablas y figuras idénticas (sólo cambia el tiempo de ejecución que registra \texttt{results/auditoria.json}).
 
 \end{document}

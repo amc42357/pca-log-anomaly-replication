@@ -89,7 +89,7 @@ def main() -> None:
     t7 = pd.DataFrame(ks)
     t7.to_csv(RESULTS / "t7_k.csv", index=False)
     t7_tex = t7[t7["k"] <= 8].drop(columns="Q")
-    write_table(fmt_ints(t7_tex, ["VP", "FP"]), "t7_k", align="lrrlrrrrr", float_fmt="{:.3f}")
+    write_table(fmt_ints(t7_tex, ["VP", "FP"]), "t7_k", align="lrrlrrrrr", float_fmt="{:.3f}", csv=False)
 
     fig, ax = plt.subplots(1, 2, figsize=(TEXT_WIDTH_IN, 2.4), sharey=True)
     for a, v in zip(ax, ("Conteos", "TF-IDF + L2"), strict=True):
@@ -133,7 +133,7 @@ def main() -> None:
                              "Distancia L1 a Xu": 0}])
     t8 = pd.concat([xu_line, t8])
     write_table(fmt_ints(t8.drop(columns=["Q", "Precisión", "Exhaustividad"]),
-                         ["k", "VP", "FP", "Distancia L1 a Xu"]), "t8_columnas", align="lrrrrr")
+                         ["k", "VP", "FP", "Distancia L1 a Xu"]), "t8_columnas", align="lrrrrr", csv=False)
     out["column_drop_best"] = t8.iloc[2:].to_dict(orient="records")
 
     # --- t9 alpha and the Gaussian assumption ---------------------------------------------------

@@ -79,7 +79,7 @@ def main() -> None:
         "% acum. (TF-IDF+L2)": 100 * det_tfidf.pca.var_cum,
     })
     t2.to_csv(RESULTS / "t2_varianza.csv", index=False)
-    write_table(t2.head(8), "t2_varianza", float_fmt="{:.4g}")
+    write_table(t2.head(8), "t2_varianza", float_fmt="{:.4g}", csv=False)
     out["table5"] = {"paper": XU_TABLE5, "n_ours": p, "k_raw": det_raw.k, "k_tfidf_l2": det_tfidf.k,
                      "k_tfidf": det_he.k,
                      "var_cum_raw": det_raw.pca.var_cum[:8].round(4).tolist(),
@@ -144,7 +144,7 @@ def main() -> None:
     t4_tex = t4.copy()
     for c in ("k", "VP", "FP"):
         t4_tex[c] = t4_tex[c].map(lambda v: "---" if pd.isna(v) else f"{int(v):,}")
-    write_table(t4_tex, "t4_metricas", align="llrrrrrr", float_fmt="{:.3f}")
+    write_table(t4_tex, "t4_metricas", align="llrrrrrr", float_fmt="{:.3f}", csv=False)
     out["metrics"] = t4.replace({np.nan: None}).to_dict(orient="records")
     out["thresholds"] = {"raw": det_raw.threshold, "tfidf_l2": det_tfidf.threshold,
                          "tfidf_loglizer": det_he.threshold}

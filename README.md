@@ -108,7 +108,8 @@ LuaLaTeX y biber (`cd reports && latexmk -lualatex main.tex`).
 ```
 
 Los datos originales (`data/raw/`) y los derivados (`data/processed/`, `results/`, `figures/`) están
-separados; todo lo derivado se regenera con código y nada se copia a mano al reporte.
+separados. Todo lo derivado se regenera con código; las tablas y figuras del reporte se leen directamente de
+`results/` y `figures/`, y las cifras citadas en el texto salen de esos mismos ficheros.
 
 ## Resultados principales
 
@@ -118,14 +119,16 @@ separados; todo lo derivado se regenera con código y nada se copia a mano al re
 | TF-IDF + L2: anomalías detectadas / falsos positivos | 16 808 / 1 746 | 16 763 / 1 748 |
 | TF-IDF + L2: medida F | 0.948 | 0.948 |
 | Conteos crudos: detectadas / falsos positivos (29 columnas) | 10 217 / 1 797 | 4 374 / 14 496 |
-| Conteos crudos sin la columna E2 (28 columnas) | 10 217 / 1 797 | 10 173 / 1 793 |
+| Conteos crudos sin la columna E2 (28 columnas; la regla del 95 % da k = 3) | 10 217 / 1 797 | 10 173 / 1 793 |
+| Conteos crudos, 29 columnas y k = 5 | 10 217 / 1 797 | 10 360 / 1 796 |
 | He et al. (2016): precisión / exhaustividad / F | 0.98 / 0.67 / 0.79 | 0.977 / 0.666 / 0.792 |
 
 - El *parser* reconstruye la matriz de Loghub sin una sola fila distinta.
 - El PCA programado a mano coincide con scikit-learn (diferencia máxima de 3 × 10⁻¹¹ en valores propios).
-- El resultado principal (TF-IDF + L2) se replica. La variante de conteos crudos sólo coincide al quitar
-  la columna E2: el artículo dice usar 28 tipos de mensaje y describe 29. Detalle en la §5 del reporte y en
-  `results/t12`–`t14`.
+- El resultado principal (TF-IDF + L2) se replica. La variante de conteos crudos depende de decisiones que el
+  artículo no documenta: lo que más se acerca es quitar la columna E2 (el artículo dice usar 28 tipos de mensaje
+  y describe 29), aunque así k baja a 3; con las 29 columnas y k = 5 también se acerca. Con los datos públicos
+  no se puede saber cuál usó. Detalle en la §5 del reporte y en `results/t8`, `t12`–`t14`.
 
 ## Cómo citar
 

@@ -29,9 +29,15 @@ def latex_escape(text: str) -> str:
     return "".join(_LATEX_ESCAPES.get(c, c) for c in str(text))
 
 
-def write_table(df: pd.DataFrame, name: str, align: str | None = None, float_fmt: str = "{:.3f}") -> None:
-    """Write ``results/<name>.csv`` and a booktabs ``tabular`` in ``results/<name>.tex``."""
-    df.to_csv(RESULTS / f"{name}.csv", index=False)
+def write_table(df: pd.DataFrame, name: str, align: str | None = None, float_fmt: str = "{:.3f}",
+                csv: bool = True) -> None:
+    """Write ``results/<name>.csv`` and a booktabs ``tabular`` in ``results/<name>.tex``.
+
+    Pass ``csv=False`` when the caller already saved the complete table as CSV and ``df`` is only the
+    trimmed or formatted version shown in the report.
+    """
+    if csv:
+        df.to_csv(RESULTS / f"{name}.csv", index=False)
     align = align or ("l" + "r" * (df.shape[1] - 1))
 
     def fmt(v):

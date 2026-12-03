@@ -32,7 +32,7 @@ $N$ = número de bloques y $\mathrm{df}_j$ = bloques en que aparece el evento $j
 2. Escalado opcional $Z = X_c/s$ (PCA de correlación). Xu **no** estandariza: con conteos la
    escala es común (número de mensajes) y estandarizar inflaría eventos raros; t6 lo confirma
    (con *z* se necesitan 16 componentes y la exhaustividad cae a 0.38).
-3. Covarianza $S = Z^\top Z/(n-1)$.
+3. Covarianza $S = Z^\top Z/(N-1)$, con $N$ el número de bloques.
 4. Descomposición espectral $S v_k = \lambda_k v_k$ con `numpy.linalg.eigh` (simétrica).
 5. Orden descendente de $\lambda_k$; varianza explicada $\lambda_k/\sum\lambda$ y acumulada.
 6. Convención de signo: la carga de mayor valor absoluto de cada $v_k$ es positiva.
