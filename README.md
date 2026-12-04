@@ -35,7 +35,7 @@ métricas con las tablas del artículo, y se diagnostican las discrepancias.
   anómalos), Zenodo DOI [10.5281/zenodo.8196385](https://doi.org/10.5281/zenodo.8196385).
 - **Obtención:** `main.py` descarga `HDFS_v1.zip` (178 MiB) en `data/raw/` y verifica su MD5
   (`76a24b4d9a6164d543fb275f89773260`). No hace falta registrarse.
-- **En el repositorio:** sólo `data/processed/distinct_vectors.csv`, una tabla agregada con los 589 vectores
+- **En el repositorio:** solo `data/processed/distinct_vectors.csv`, una tabla agregada con los 589 vectores
   de conteo distintos y su multiplicidad. Basta para rehacer el PCA sin descargar nada (ver el cuaderno).
 - Procedencia, licencia, tamaños y auditoría: [`docs/datos.md`](docs/datos.md).
 
