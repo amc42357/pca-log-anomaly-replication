@@ -51,7 +51,7 @@ export const LEVELS = [
     section: 'Título',
     titleCard: true,
     camera: { pos: v(0, 24, 78), target: v(0, 4, -12) },
-    room: { rain: 0.3 },
+    room: { rain: 0 },   // the cover stays calm: no falling streaks
   },
   {
     short: 'Problema',
