@@ -36,7 +36,9 @@ const H_MAX = 26;        // height of the tallest residual thread
 const easeInOut = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
 
 // Reading of the first three components, from section 4.2 of the report (TF-IDF + L2 loadings).
-const AXIS_MEANING = ['borrado frente a lectura', 'lectura frente a escritura', 'verificación periódica'];
+// CP4 and CP5 as read in the same section: failed versus successful reads, and a mix that crosses 95 %.
+const AXIS_MEANING = ['borrado frente a lectura', 'lectura frente a escritura', 'verificación periódica',
+  'lecturas fallidas frente a exitosas', 'mezcla; es el que cruza el 95 %'];
 
 // Data center layout: two banks of contiguous 42U cabinets on both sides of the central aisle.
 const RACK = { w: 2.0, h: 5.0, d: 1.8, cols: 6, rows: 14, x0: 5.2, pitchX: 2.05, z0: 26, pitchZ: 4.4 };
@@ -474,7 +476,7 @@ export class World {
       counts[i].forEach((c, j) => {
         if (!c) return;
         const sh = (c / total) * h;
-        segs.push({ x: gx, y: y + sh / 2, z: gz, h: sh, j, anomalous: anomalous[i] / n[i] >= 0.5 });
+        segs.push({ x: gx, y: y + sh / 2, z: gz, h: sh, j, i, anomalous: anomalous[i] / n[i] >= 0.5 });
         y += sh;
       });
       this.cityTop.set([gx, h + 0.7, gz], i * 3);
@@ -490,6 +492,8 @@ export class World {
       else c.setHSL(0.5 + (sgm.j / 29) * 0.12, 0.75, 0.36);
       this.towers.setColorAt(k, c);
     });
+    this.segVec = Int32Array.from(segs, (sg) => sg.i);
+    this.segBase = Float32Array.from(this.towers.instanceColor.array);
     galaxy.add(this.towers);
 
     // One glass-like sphere per distinct vector; its size grows with the blocks that share it.
@@ -504,13 +508,17 @@ export class World {
     galaxy.add(this.points);
 
     this.pcaPos = new Float32Array(this.n * 3);
-    for (let i = 0; i < this.n; i++) this.pcaPos.set([pc[i][0] * R, pc[i][2] * R, pc[i][1] * R], i * 3);
+    this.axisPick = [0, 1, 2];   // components on the horizontal X, horizontal Z and vertical Y axes
+    this.fillPcaPos();
 
     // Global log scale for the residual heights, shared by every variant so that switching is honest.
     let lo = Infinity, hi = -Infinity;
     for (const v of Object.values(this.data.variants)) {
-      for (const x of v.spe) { const l = Math.log10(Math.max(x, 1e-7)); lo = Math.min(lo, l); hi = Math.max(hi, l); }
-      for (const x of v.q) { const l = Math.log10(x); lo = Math.min(lo, l); hi = Math.max(hi, l); }
+      const tables = [{ spe: v.spe, q: v.q }, ...Object.values(v.by_k ?? {})];
+      for (const t of tables) {
+        for (const x of t.spe) { const l = Math.log10(Math.max(x, 1e-7)); lo = Math.min(lo, l); hi = Math.max(hi, l); }
+        for (const x of t.q) { const l = Math.log10(Math.max(x, 1e-7)); lo = Math.min(lo, l); hi = Math.max(hi, l); }
+      }
     }
     this.logLo = lo - 0.1; this.logHi = hi;
 
@@ -535,8 +543,10 @@ export class World {
       tip.position.copy(dir).multiplyScalar(L);
       tip.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
       const t = label(`CP${k + 1} · ${pct(k)} %`, { color: col, size: 1.5 });
+      (this.axisLabels ??= []).push(t);
       t.position.copy(dir).multiplyScalar(L + 3).add(new THREE.Vector3(0, 2.2, 0));
       const sub = label(AXIS_MEANING[k], { color: '#e4ecf7', size: 1.0 });
+      (this.axisSubs ??= []).push(sub);
       sub.position.copy(dir).multiplyScalar(L + 3).add(new THREE.Vector3(0, 0.6, 0));
       this.axes.add(shaft, tip, t, sub);
     });
@@ -615,8 +625,55 @@ export class World {
     return ((Math.log10(Math.max(spe, 1e-7)) - this.logLo) / (this.logHi - this.logLo)) * H_MAX;
   }
 
+  // ---- k per variant (the sliders): SPE and Q come from the exported per-k tables
+  currentK() { return this.kOverride ?? this.data.variants[this.variant].k; }
+  table() {
+    const v = this.data.variants[this.variant];
+    return v.by_k?.[this.currentK()] ?? { spe: v.spe, q: v.q };
+  }
+  currentSpe() { return this.table().spe; }
+  canChooseK() { return !!this.data.variants[this.variant].by_k; }
+
+  setK(k) {
+    this.kOverride = k === this.data.variants[this.variant].k ? null : k;
+    if (this.layout === 'residual') this.setLayout('residual');
+    this.flash = 1;
+    this.paint();
+  }
+
+  // ---- axes of the PCA view
+  fillPcaPos() {
+    const pc = this.data.vectors.pc, [a, b, c] = this.axisPick;
+    for (let i = 0; i < this.n; i++) this.pcaPos.set([pc[i][a] * R, pc[i][c] * R, pc[i][b] * R], i * 3);
+  }
+
+  setAxes(pick) {
+    this.axisPick = pick;
+    this.fillPcaPos();
+    const pv = this.data.pc_var;
+    pick.forEach((comp, k) => {
+      this.axisLabels[k].text = `CP${comp + 1} · ${(100 * pv[comp]).toFixed(1)} %`;
+      this.axisSubs[k].text = AXIS_MEANING[comp];
+      this.axisLabels[k].sync(); this.axisSubs[k].sync();
+    });
+    if (this.layout === 'pca' || this.layout === 'residual') this.setLayout(this.layout);
+  }
+
+  // ---- highlight a subset of footprints (towers and spheres); null clears it
+  setHighlight(match) {
+    this.highlight = match;
+    const col = this.towers.instanceColor.array, base = this.segBase;
+    for (let k = 0; k < this.segVec.length; k++) {
+      const on = !match || match(this.segVec[k]);
+      const f = on ? 1 : 0.14;
+      col[k * 3] = base[k * 3] * f; col[k * 3 + 1] = base[k * 3 + 1] * f; col[k * 3 + 2] = base[k * 3 + 2] * f;
+    }
+    this.towers.instanceColor.needsUpdate = true;
+    this.paint();
+  }
+
   residualPos() {
-    const spe = this.data.variants[this.variant].spe;
+    const spe = this.currentSpe();
     const out = new Float32Array(this.n * 3);
     for (let i = 0; i < this.n; i++) out.set([this.pcaPos[i * 3], this.height(spe[i]), this.pcaPos[i * 3 + 2]], i * 3);
     return out;
@@ -634,6 +691,7 @@ export class World {
 
   setVariant(name) {
     this.variant = name;
+    this.kOverride = null;
     if (this.layout === 'residual') this.setLayout('residual');
     this.paint();
   }
@@ -657,7 +715,7 @@ export class World {
     return new THREE.Vector3(half, this.height(this.threshold()), half).add(this.galaxy.position);
   }
   setColoring(mode) { this.coloring = mode; this.paint(); }
-  threshold() { return this.data.variants[this.variant].q[this.alphaIndex]; }
+  threshold() { return this.table().q[this.alphaIndex]; }
 
   show(flags) {
     this.visible = { ...this.visible, ...flags };
@@ -672,7 +730,7 @@ export class World {
     const { n, anomalous } = this.data.vectors;
     const bad = anomalous[i] / n[i] >= 0.5;
     if (this.coloring !== 'detection') return bad ? 'anomalous' : 'normal';
-    const flagged = this.data.variants[this.variant].spe[i] > this.threshold();
+    const flagged = this.currentSpe()[i] > this.threshold();
     if (flagged) return bad ? 'detected' : 'false';
     return bad ? 'missed' : 'quiet';
   }
@@ -683,9 +741,10 @@ export class World {
       detected: COLORS.gold, false: COLORS.magenta, missed: COLORS.orange, quiet: COLORS.cyanDim,
     };
     const colors = this.threads.geometry.attributes.instanceColorStart.data;
+    const dim = COLORS.dimmed ??= new THREE.Color('#1a2a38');
     for (let i = 0; i < this.n; i++) {
       const cls = this.classOf(i);
-      const c = palette[cls];
+      const c = this.highlight && !this.highlight(i) ? dim : palette[cls];
       this.points.setColorAt(i, c);
       this.flags.setX(i, cls === 'detected' || cls === 'false' ? 1 : 0);
       const a = colors.array, o = i * 6;
