@@ -114,7 +114,7 @@ export function beamMaterial() {
 
       uniform float uOpacity; varying vec2 vUv;
       void main() { float edge = sstep(0.0, 0.35, vUv.x) * sstep(1.0, 0.65, vUv.x);
-        float a = pow(vUv.y, 1.6) * edge * uOpacity; gl_FragColor = vec4(vec3(0.75, 0.9, 1.0) * a, a); }`,
+        float a = pow(max(vUv.y, 0.0), 1.6) * edge * uOpacity; gl_FragColor = vec4(vec3(0.75, 0.9, 1.0) * a, a); }`,
   });
 }
 
@@ -212,7 +212,8 @@ export function portalMaterial() {
       varying vec2 vUv;
       void main() {
         vec2 p = vUv * 2.0 - 1.0;
-        float r = length(p), a = atan(p.y, p.x);
+        // atan(0, 0) is undefined: at the exact centre it returned NaN, which the bloom spread over a whole frame.
+        float r = length(p), a = r < 1e-4 ? 0.0 : atan(p.y, p.x);
         // A steady base glow with gentle, slow modulation: the former high-contrast rings swept dark bands across
         // the middle of the screen (measured swing 241 %); only the dive (uBoost) speeds it up.
         float swirl = sin(a * 5.0 + r * 9.0 - uTime * (0.7 + 6.0 * uBoost)) * 0.5 + 0.5;
@@ -238,7 +239,7 @@ export function gridMaterial(color, { scan = 0.0, density = 26.0, opacity = 0.9,
       uniform float uTime, uScan, uDensity, uOpacity, uFill, uFlash; uniform vec3 uColor;
       varying vec2 vUv;
       void main() {
-        vec2 g = abs(fract(vUv * uDensity - 0.5) - 0.5) / fwidth(vUv * uDensity);
+        vec2 g = abs(fract(vUv * uDensity - 0.5) - 0.5) / max(fwidth(vUv * uDensity), vec2(1e-4));   // no 0/0 edge-on
         float line = 1.0 - min(min(g.x, g.y), 1.0);
         vec2 c = vUv - 0.5;
         float r = length(c);

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import {
-  BloomEffect, ChromaticAberrationEffect, DepthOfFieldEffect, EffectComposer, EffectPass, RenderPass,
+  BloomEffect, ChromaticAberrationEffect, DepthOfFieldEffect, Effect, EffectComposer, EffectPass, RenderPass,
   SMAAEffect, SMAAPreset, ToneMappingEffect, ToneMappingMode, VignetteEffect,
 } from 'postprocessing';
 import { N8AOPostPass } from 'n8ao';
@@ -47,6 +47,16 @@ dofPass.enabled = false;
 composer.addPass(dofPass);
 // 6 mip levels instead of 8: measured ~0.8 ms less per frame at 2160 × 1350 with a glow that is still wide.
 // Threshold above the brightness of text and panels: neon, LEDs and glass rims glow; labels stay sharp.
+/** Defence in depth: any NaN or infinite pixel becomes black before the bloom, which would otherwise blur a single
+ *  bad pixel over the whole frame (the periodic one-frame black flash on the cover). */
+class SanitizeEffect extends Effect {
+  constructor() {
+    super('SanitizeEffect', `void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
+      outputColor = (any(isnan(inputColor)) || any(isinf(inputColor))) ? vec4(0.0, 0.0, 0.0, 1.0) : inputColor;
+    }`);
+  }
+}
+composer.addPass(new EffectPass(camera, new SanitizeEffect()));
 const bloom = new BloomEffect({ mipmapBlur: true, levels: 6, luminanceThreshold: 0.9, luminanceSmoothing: 0.08, intensity: 1.7, radius: 0.75 });
 // No film grain: it changes every pixel every frame and doubled the measured per-pixel flicker (4.5 vs 1.9 / 255).
 composer.addPass(new EffectPass(camera, bloom, new VignetteEffect({ offset: 0.35, darkness: 0.4 }),
