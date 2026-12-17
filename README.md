@@ -106,7 +106,10 @@ piden las II Jornadas (título, planteamiento, objetivo e hipótesis, metodolog�
     letreros son un solo `BatchedText`; partículas, haces y textos quedan fuera del reflejo con una capa propia.
   - Primer cuadro de la galaxia: 158.7 → 23.6 ms. Todos los programas y texturas se compilan y suben durante la
     pantalla de inicio (`compileAsync`), así que el cruce del portal ya no da tirón.
-  - Reflejo del piso: cada cuadro sólo mientras la cámara viaja; en reposo, uno de cada dos (≈ 0.7 ms menos).
+  - Sin parpadeo: plano cercano de la cámara a 0.5 (cinco veces más precisión de profundidad), capas del piso
+    separadas y con orden de dibujo fijo, LED que se atenúan con la distancia, umbral del *bloom* por encima del
+    brillo de los textos, y cambios de resolución con histéresis (cada cambio reconstruye los búferes y se ve como un
+    destello). El reflejo se actualiza en cada cuadro: refrescarlo a 30 Hz ahorraba ≈ 0.7 ms pero titilaba.
   - Oclusión ambiental sólo en la sala (en la galaxia aportaba poco y costaba ≈ 1 ms); *bloom* con 6 niveles en vez
     de 8 (≈ 0.8 ms menos).
   - Lógica por cuadro sin crear objetos (cámara, anotaciones, selección, transiciones y colores escriben en

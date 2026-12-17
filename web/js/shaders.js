@@ -174,17 +174,19 @@ export function ledMaterial() {
     vertexShader: /* glsl */`
       #include <common>
       ${FOG_V}
+      ${SSTEP}
       attribute vec2 aSeed;   // x: phase, y: 1 on the failing rack
       uniform float uTime, uCalm, uAlarm;
       varying vec3 vC;
       void main() {
-        float blink = step(0.35, fract(sin(floor(uTime * (1.5 + aSeed.x * 3.0)) * 43758.5 + aSeed.x * 91.0)));
+        float blink = 0.55 + 0.45 * step(0.35, fract(sin(floor(uTime * (0.8 + aSeed.x * 1.6)) * 43758.5 + aSeed.x * 91.0)));
         vec3 cyan = vec3(0.22, 0.88, 1.0), green = vec3(0.24, 1.0, 0.6), red = vec3(1.0, 0.18, 0.25);
-        vec3 c = mix(cyan, green, step(0.8, aSeed.x)) * (0.25 + 0.95 * blink);
+        vec3 c = mix(cyan, green, step(0.8, aSeed.x)) * blink;
         c = mix(c, green * (0.6 + 0.5 * blink), uCalm);
         c = mix(c, red * (0.6 + 0.8 * (0.5 + 0.5 * sin(uTime * 8.0))), aSeed.y * uAlarm);
-        vC = c;
         vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+        // LEDs far away cover less than a pixel and sparkle as the camera drifts: dim them with distance.
+        vC = c * mix(0.25, 1.0, sstep(70.0, 25.0, -mvPosition.z));
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,
