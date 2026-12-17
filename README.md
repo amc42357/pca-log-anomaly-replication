@@ -117,6 +117,10 @@ piden las II Jornadas (título, planteamiento, objetivo e hipótesis, metodolog�
     a 1.9 de 255 sin él), sin indicadores que parpadeen en la interfaz, sin líneas de barrido mezcladas sobre el
     lienzo, sin lluvia en la portada y con el fondo de la pantalla de inicio desenfocado. En la portada la variación
     por píxel queda en 0–0.05, y en 1.8 sólo donde hay movimiento real (paquetes y pulsos del pasillo).
+  - Destello negro periódico (cada 5–15 s): el vórtice calculaba `atan(0, 0)` en su centro exacto; cuando la deriva
+    de la cámara alineaba un píxel ahí, salía un NaN y el *bloom* lo extendía a todo el cuadro. Corregido en el
+    origen (también `fwidth` y `pow` protegidos) y, como defensa, un pase que anula NaN e infinitos antes del
+    *bloom*. Medido dentro del bucle de render: 0 cuadros negros en 68 s (antes, uno cada 7–10 s).
   - Oclusión ambiental sólo en la sala (en la galaxia aportaba poco y costaba ≈ 1 ms); *bloom* con 6 niveles en vez
     de 8 (≈ 0.8 ms menos).
   - Lógica por cuadro sin crear objetos (cámara, anotaciones, selección, transiciones y colores escriben en
