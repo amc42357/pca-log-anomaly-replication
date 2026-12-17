@@ -201,3 +201,21 @@ body.nohud #hud, body.nohud .frame { display: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* ---------------------------------------------------------------- futuristic layer */
+.panel, .inspector {
+  border-radius: 0;
+  clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 22px 100%, 0 calc(100% - 22px));
+  background:
+    repeating-linear-gradient(0deg, rgba(56, 225, 255, .035) 0 1px, transparent 1px 4px),
+    linear-gradient(160deg, rgba(10, 26, 48, .78), rgba(5, 10, 22, .62));
+}
+.panel::after, .inspector::after { content: ""; position: absolute; top: 0; right: 0; width: 32px; height: 32px;
+  background: linear-gradient(225deg, var(--cyan) 0 2px, transparent 2px); pointer-events: none; }
+.inspector::after { background: linear-gradient(225deg, var(--gold) 0 2px, transparent 2px); }
+.panel h2, .chip { font-variant-numeric: tabular-nums; }
+.panel h2 { background: linear-gradient(92deg, #ffffff 30%, #9fe9ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.stat { border-radius: 0; clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%); }
+body::after { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 3;
+  background: repeating-linear-gradient(0deg, rgba(255, 255, 255, .012) 0 1px, transparent 1px 3px); mix-blend-mode: overlay; }
+.timeline .seg { clip-path: polygon(0 0, 100% 0, calc(100% - 4px) 100%, 0 100%); }

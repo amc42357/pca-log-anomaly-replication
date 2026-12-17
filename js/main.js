@@ -8,6 +8,7 @@ import {
 import { N8AOPostPass } from 'n8ao';
 import { time } from './shaders.js';
 import { faceCamera } from './labels.js';
+import { Callouts, scoreboard } from './callouts.js';
 import { PORTAL, World } from './world.js';
 import { LEVELS, detection, metricsFromCounts } from './levels.js';
 
@@ -52,6 +53,8 @@ composer.addPass(new EffectPass(camera, chroma));
 composer.addPass(new EffectPass(camera, new SMAAEffect({ preset: SMAAPreset.HIGH })));
 
 const world = new World(scene, data, renderer);
+const callouts = new Callouts(scene);
+let board = null;
 const controls = new OrbitControls(camera, canvas);
 controls.enabled = false;
 controls.enableDamping = true;
@@ -240,7 +243,10 @@ function chooseVariant(v) {
   world.setVariant(v);
   document.querySelectorAll('.choices button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
   document.querySelectorAll('#cols .e2').forEach((c) => c.classList.toggle('gone', v === 'raw28'));
+  world.ejectE2(v === 'raw28');
   refreshLive();
+  const L = LEVELS[level];
+  if (L.callouts) callouts.set(L.callouts(data, world), 2.4);   // after the spheres settle
 }
 
 function refreshLive() {
@@ -279,6 +285,18 @@ setInterval(() => {
 // ------------------------------------------------------------------ levels
 let level = -1;
 
+/** Futuristic title reveal: random glyphs resolve into the text from left to right. */
+const GLYPHS = '01<>/\\|=+*#ΣλΔ░▒';
+function scramble(el, textValue, ms = 650) {
+  const t0 = performance.now();
+  const step = (now) => {
+    const k = Math.min(1, (now - t0) / ms), n = Math.floor(textValue.length * k);
+    el.textContent = textValue.slice(0, n) + [...textValue.slice(n)].map((ch) => (ch === ' ' ? ' ' : GLYPHS[Math.floor(Math.random() * GLYPHS.length)])).join('');
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
 function go(i) {
   i = Math.max(0, Math.min(LEVELS.length - 1, i));
   if (i === level) return;
@@ -304,17 +322,35 @@ function go(i) {
   const G = L.galaxy;
   if (G) {
     world.show({ towers: !!G.towers || !!G.towersFade, towersFade: !!G.towersFade, axes: !!G.axes, floor: !!G.floor,
-      threads: !!G.threads, ceiling: !!G.ceiling });
+      threads: !!G.threads, ceiling: !!G.ceiling, strip: !!G.strip, points: G.points !== false });
     if (G.variant && G.variant !== world.variant) world.setVariant(G.variant);
     world.setAlpha(PAPER_ALPHA_INDEX);
     world.setColoring(G.coloring ?? 'anomaly');
     if (G.layout !== world.layout || G.layout === 'residual') world.setLayout(G.layout);
+    if (!LEVELS[prev]?.galaxy) world.burst(prev < 0 ? 2.6 : 3.2);   // arriving from the room: burst out of the centre
+  }
+  world.ejectE2(false);
+  if (board) { world.galaxy.remove(board); board = null; }
+  if (G?.scoreboard) {
+    const t = data._tfidf, r29 = detection(data, 'raw29', PAPER_ALPHA_INDEX), r28 = detection(data, 'raw28', PAPER_ALPHA_INDEX);
+    const row = (name, paper, repl) => ({ name, paper, repl, paperLabel: fmt(paper), replLabel: fmt(repl), match: Math.abs(repl - paper) / paper < 0.02 });
+    board = scoreboard([
+      row('TF-IDF · detectadas', data.paper.tfidf[0], t.tp), row('TF-IDF · falsas alarmas', data.paper.tfidf[1], t.fp),
+      row('Conteos, 29 col. · detectadas', data.paper.raw[0], r29.tp), row('Conteos sin E2 · detectadas', data.paper.raw[0], r28.tp),
+      row('Conteos sin E2 · falsas alarmas', data.paper.raw[1], r28.fp),
+    ]);
+    board.position.set(7, 0, 16);
+    world.galaxy.add(board);
   }
   if (L.extra) wireExtra(L.extra);
   animateCounters(panel);
   resize();
   if (!controls.enabled) flyTo(L.camera.pos, L.camera.target, { dur: prev < 0 ? 3.2 : undefined });
   else controls.target.copy(L.camera.target);
+  const settle = Math.max(rig.t < 1 ? rig.dur : 0, world.morph < 1 ? 2.2 * (1 - world.morph) : 0);
+  callouts.set(L.callouts ? L.callouts(data, world) : [], settle + 0.3);
+  scramble($('level-title'), L.title ?? '');
+  scramble($('section'), L.section);
 }
 
 // ------------------------------------------------------------------ hover, selection and focus
@@ -466,8 +502,10 @@ renderer.setAnimationLoop(() => {
   dof.bokehScale = focus.scale;
   if (!focus.on && focus.scale < 0.02) dofPass.enabled = false;
   faceCamera(camera);
+  callouts.update(dt, camera);
+  board?.userData.update(dt, camera);
   composer.render(dt);
   trackFrame(dt);
 });
 
-window.__presentation = { go, world, data, camera, quality, renderer, composer, ao, dof };   // handy for debugging
+window.__presentation = { go, world, data, camera, quality, renderer, composer, ao, dof, callouts };   // handy for debugging

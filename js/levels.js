@@ -27,6 +27,24 @@ export function metricsFromCounts(tp, fp, actual) {
   return { precision, recall, f: (2 * precision * recall) / (precision + recall) };
 }
 
+
+// ---------------------------------------------------------------- annotation helpers (all numbers from the data)
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const argmax = (n, f) => { let best = -1, bv = -Infinity; for (let i = 0; i < n; i++) { const v = f(i); if (v > bv) { bv = v; best = i; } } return best; };
+const isAnom = (d, i) => d.vectors.anomalous[i] / d.vectors.n[i] >= 0.5;
+const shortLabel = (d, e) => (d.event_labels[e] ?? '').split(' ').slice(0, 4).join(' ');
+const footprint = (d, i, max = 7) => d.vectors.counts[i].map((c, j) => [c, d.events[j]]).filter(([c]) => c > 0)
+  .sort((a, b) => b[0] - a[0]).slice(0, max).map(([c, e]) => `${e}×${c}`).join(' · ');
+/** The events where footprint i differs most from footprint ref, written as "E13 0→3 («Receiving empty packet…»)". */
+function differs(d, i, ref, max = 2) {
+  const out = [];
+  d.vectors.counts[i].forEach((c, j) => { const r = d.vectors.counts[ref][j]; if (c !== r) out.push({ e: d.events[j], c, r }); });
+  out.sort((a, b) => Math.abs(b.c - b.r) - Math.abs(a.c - a.r));
+  return out.slice(0, max).map((o) => `${o.e} ${o.r}→${o.c}${shortLabel(d, o.e) ? ` («${shortLabel(d, o.e)}»)` : ''}`).join(' · ');
+}
+const top = (w, i) => w.positionOf(i).add(V(0, w.scale[i] + 0.2, 0));
+const pct = (a, b) => (100 * a / b).toFixed(1);
+
 export const LEVELS = [
   {
     short: 'Título',
@@ -81,6 +99,16 @@ export const LEVELS = [
     title: 'De texto a números',
     camera: { pos: g(-24, 24, 34), target: g(0, 1, 2) },
     galaxy: { layout: 'city', towers: true, coloring: 'anomaly' },
+    callouts: (d, w) => {
+      const n = d.vectors.n.length, common = argmax(n, (i) => d.vectors.n[i]);
+      const bad = argmax(n, (i) => (isAnom(d, i) ? d.vectors.n[i] : -1));
+      return [
+        { anchor: top(w, common), color: '#38e1ff', offset: V(4, 9, 4), title: `${fmt(d.vectors.n[common])} bloques comparten esta huella`,
+          body: `${pct(d.vectors.n[common], d.totals.blocks)} % de todos los bloques: asignar, escribir 3 réplicas y borrar.\n${footprint(d, common)}` },
+        { anchor: top(w, bad), color: '#ff8a3d', offset: V(-14, 10, 6), title: `${fmt(d.vectors.anomalous[bad])} bloques anómalos con esta otra`,
+          body: `difiere de la huella normal en ${differs(d, bad, common)}` },
+      ];
+    },
     body: (d) => `
       <p>Cada bloque de HDFS deja una huella: <b>cuántas veces aparece cada uno de ${d.totals.event_types} tipos de mensaje</b>.</p>
       <p>Los ${fmt(d.totals.blocks)} bloques se reducen a <b>${fmt(d.totals.distinct_vectors)} vectores distintos</b>. Cada torre es uno:
@@ -96,6 +124,17 @@ export const LEVELS = [
     title: 'Pocas direcciones explican casi todo',
     camera: { pos: g(38, 22, 42), target: g(0, 2, 0) },
     galaxy: { layout: 'pca', towersFade: true, axes: true, coloring: 'anomaly' },
+    callouts: (d, w) => {
+      const n = d.vectors.n.length, pc = d.vectors.pc;
+      const common = argmax(n, (i) => d.vectors.n[i]);
+      const far = argmax(n, (i) => (isAnom(d, i) ? Math.hypot(...pc[i]) : -1));
+      return [
+        { anchor: top(w, common), color: '#38e1ff', offset: V(6, 10, 6), title: 'Lo normal se repite',
+          body: `esta esfera sola reúne el ${pct(d.vectors.n[common], d.totals.blocks)} % de los bloques; las normales quedan juntas.` },
+        { anchor: top(w, far), color: '#ff8a3d', offset: V(-16, 8, 4), title: 'Lo anómalo se dispersa',
+          body: 'huellas raras, lejos del grupo: el PCA las aparta sin conocer las etiquetas.' },
+      ];
+    },
     extra: 'variance',
     body: () => `
       <p>Los conteos de un bloque normal están muy correlacionados: una escritura correcta deja tres «Received block»,
@@ -110,6 +149,17 @@ export const LEVELS = [
     title: 'Lo normal y lo que sobra',
     camera: { pos: g(46, 16, 46), target: g(0, 10, 0) },
     galaxy: { layout: 'residual', towersFade: true, floor: true, threads: true, coloring: 'anomaly', variant: 'tfidf_l2' },
+    callouts: (d, w) => {
+      const n = d.vectors.n.length, spe = d.variants.tfidf_l2.spe;
+      const common = argmax(n, (i) => d.vectors.n[i]);
+      const hi = argmax(n, (i) => spe[i]);
+      return [
+        { anchor: top(w, common), color: '#38e1ff', offset: V(8, 6, 8), title: `SPE = ${spe[common].toExponential(1)}`,
+          body: 'el patrón normal la explica casi por completo: se queda pegada al piso.' },
+        { anchor: top(w, hi), color: '#ff8a3d', offset: V(-15, 4, 6), title: `SPE = ${spe[hi].toPrecision(2)}`,
+          body: `${fmt(d.vectors.n[hi])} bloque${d.vectors.n[hi] === 1 ? '' : 's'}, ${fmt(d.vectors.anomalous[hi])} anómalo${d.vectors.anomalous[hi] === 1 ? '' : 's'}: ninguna combinación normal se le parece.` },
+      ];
+    },
     body: (d) => `
       <p>El piso es el <b>subespacio normal</b>: los primeros k = ${d.variants.tfidf_l2.k} componentes.</p>
       <p>La altura de cada esfera es su <b>error de predicción al cuadrado (SPE)</b>: lo que el patrón normal no explica,
@@ -123,6 +173,19 @@ export const LEVELS = [
     camera: { pos: g(44, 42, 50), target: g(-2, 9, 0) },
     galaxy: { layout: 'residual', towersFade: true, floor: true, threads: true, ceiling: true, coloring: 'detection', variant: 'tfidf_l2' },
     extra: 'alpha',
+    callouts: (d, w) => {
+      const n = d.vectors.n.length, v = d.variants[w.variant], q = w.threshold();
+      const fa = argmax(n, (i) => (v.spe[i] > q ? d.vectors.n[i] - d.vectors.anomalous[i] : -1));
+      const miss = argmax(n, (i) => (v.spe[i] <= q ? d.vectors.anomalous[i] : -1));
+      const common = argmax(n, (i) => d.vectors.n[i]);
+      const out = [{ anchor: w.ceilingPoint(), color: '#ff6b78', offset: V(2, 7, 2), title: `Umbral Q = ${q.toPrecision(3)}`,
+        body: 'cada esfera por encima del techo dispara una alarma.' }];
+      if (fa >= 0 && d.vectors.n[fa] - d.vectors.anomalous[fa] > 0) out.push({ anchor: top(w, fa), color: '#ff5cf0', offset: V(-16, 6, 4),
+        title: `Falsa alarma: ${fmt(d.vectors.n[fa] - d.vectors.anomalous[fa])} bloques normales`, body: `cruzan el techo; difieren de lo habitual en ${differs(d, fa, common, 1)}` });
+      if (miss >= 0 && d.vectors.anomalous[miss] > 0) out.push({ anchor: top(w, miss), color: '#ff8a3d', offset: V(10, -4, 10),
+        title: `No detectada: ${fmt(d.vectors.anomalous[miss])} bloques anómalos`, body: 'su SPE queda bajo el techo.' });
+      return out;
+    },
     body: () => `
       <p>Lo que cruza el techo se marca como anomalía. El techo es el estadístico <b>Q de Jackson y Mudholkar</b> al nivel
       de significancia α; el artículo usa α = 0.001.</p>`,
@@ -132,8 +195,24 @@ export const LEVELS = [
     section: 'Resultados · el misterio',
     title: 'El misterio de la columna que sobra',
     camera: { pos: g(44, 44, 50), target: g(-2, 9, 0) },
-    galaxy: { layout: 'residual', towersFade: true, floor: true, threads: true, ceiling: true, coloring: 'detection', variant: 'raw29' },
+    galaxy: { layout: 'residual', towersFade: true, floor: true, threads: true, ceiling: true, coloring: 'detection', variant: 'raw29', strip: true },
     extra: 'mystery',
+    callouts: (d, w) => {
+      const n = d.vectors.n.length, v = d.variants[w.variant], q = w.threshold(), e2 = d.events.indexOf('E2');
+      const s = detection(d, w.variant, w.alphaIndex);
+      if (w.variant === 'raw29') {
+        const byE2 = {};
+        for (let i = 0; i < n; i++) if (v.spe[i] > q) { const k = d.vectors.counts[i][e2]; byE2[k] = (byE2[k] ?? 0) + d.vectors.n[i] - d.vectors.anomalous[i]; }
+        const [val, fp] = Object.entries(byE2).sort((a, b) => b[1] - a[1])[0];
+        const anchorI = argmax(n, (i) => (v.spe[i] > q && d.vectors.counts[i][e2] === +val ? d.vectors.n[i] - d.vectors.anomalous[i] : -1));
+        return [{ anchor: top(w, anchorI), color: '#ff5cf0', offset: V(-17, 8, 6), title: `${fmt(fp)} de ${fmt(s.fp)} falsas alarmas`,
+          body: `son bloques normales con E2 = ${val} («${shortLabel(d, 'E2')}»): el escáner periódico, no la escritura.` }];
+      }
+      const best = argmax(n, (i) => (v.spe[i] > q ? d.vectors.anomalous[i] : -1));
+      return [{ anchor: top(w, best), color: '#ffc247', offset: V(-17, 8, 6),
+        title: `${w.variant === 'raw28' ? 'Sin E2' : '29 columnas, k = 5'}: ${fmt(s.tp)} / ${fmt(s.fp)}`,
+        body: `detectadas / falsas alarmas; el artículo: ${fmt(d.paper.raw[0])} / ${fmt(d.paper.raw[1])}. ${w.variant === 'raw28' ? `La regla del 95 % da entonces k = ${v.k}.` : 'El detector de conteos es inestable respecto de k.'}` }];
+    },
     body: (d) => `
       <p>Con <b>conteos crudos</b> el detector falla. El artículo dice usar <b>${d.paper.message_types_text} tipos de mensaje</b> y describe
       <b>${d.totals.event_types}</b>. ¿Cuál sobra?</p>
@@ -143,8 +222,8 @@ export const LEVELS = [
     short: 'Resultados',
     section: 'Resultados',
     title: 'Marcador final',
-    camera: { pos: g(0, 40, 60), target: g(0, 8, 0) },
-    galaxy: { layout: 'residual', towersFade: true, floor: true, threads: true, ceiling: true, coloring: 'detection', variant: 'tfidf_l2' },
+    camera: { pos: g(7, 11, 64), target: g(7, 8.5, 16) },
+    galaxy: { layout: 'pca', towersFade: true, coloring: 'detection', variant: 'tfidf_l2', scoreboard: true, points: false },
     extra: 'results',
     body: (d) => `
       <p>${d.table7_exact[0]} de ${d.table7_exact[1]} filas de la Tabla 7 coinciden exactas con TF-IDF + L2.</p>`,

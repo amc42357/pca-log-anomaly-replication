@@ -218,14 +218,15 @@ export function portalMaterial() {
 
 /** Glowing grid plane with a radial fade and a scanning ring (normal subspace or Q ceiling). */
 export function gridMaterial(color, { scan = 0.0, density = 26.0, opacity = 0.9, fill = 0.06 } = {}) {
+  // uFlash: a short burst when the threshold moves, so the eye follows the change.
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
     uniforms: { uTime: time, uColor: { value: new THREE.Color(color) }, uScan: { value: scan },
-      uDensity: { value: density }, uOpacity: { value: opacity }, uFill: { value: fill } },
+      uDensity: { value: density }, uOpacity: { value: opacity }, uFill: { value: fill }, uFlash: { value: 0 } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
     fragmentShader: /* glsl */`${SSTEP}
 
-      uniform float uTime, uScan, uDensity, uOpacity, uFill; uniform vec3 uColor;
+      uniform float uTime, uScan, uDensity, uOpacity, uFill, uFlash; uniform vec3 uColor;
       varying vec2 vUv;
       void main() {
         vec2 g = abs(fract(vUv * uDensity - 0.5) - 0.5) / fwidth(vUv * uDensity);
@@ -235,7 +236,7 @@ export function gridMaterial(color, { scan = 0.0, density = 26.0, opacity = 0.9,
         float fade = sstep(0.72, 0.25, r);
         float edge = sstep(0.495, 0.5, max(abs(c.x), abs(c.y)));
         float wave = uScan * sstep(0.02, 0.0, abs(r - fract(uTime * 0.18) * 0.75));
-        float a = (line * 0.55 + uFill + wave * 1.4) * fade + edge * 0.9;
+        float a = (line * (0.55 + uFlash * 1.5) + uFill + uFlash * 0.35 + wave * 1.4) * fade + edge * (0.9 + uFlash);
         gl_FragColor = vec4(uColor * a, a * uOpacity);
       }`,
   });
@@ -283,3 +284,57 @@ export function warpMaterial() {
       }`,
   });
 }
+
+/** Log particles rising from the cabinets and flowing along the ceiling into the portal (cubic Bezier). */
+export function streamMaterial(portal) {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { uTime: time, uPortal: { value: portal.clone() }, uOpacity: { value: 1 } },
+    vertexShader: /* glsl */`
+      attribute vec3 aStart; attribute vec2 aSeed;   // x: phase, y: speed
+      uniform float uTime; uniform vec3 uPortal;
+      varying float vA; varying float vT;
+      vec3 bez(vec3 a, vec3 b, vec3 c, vec3 d, float t) { float u = 1.0 - t;
+        return u*u*u*a + 3.0*u*u*t*b + 3.0*u*t*t*c + t*t*t*d; }
+      void main() {
+        float t = fract(uTime * aSeed.y + aSeed.x);
+        vec3 b = vec3(aStart.x, 9.6, aStart.z);
+        vec3 c = vec3(aStart.x * 0.15, 10.8, mix(aStart.z, uPortal.z, 0.6));
+        vec3 p = bez(aStart, b, c, uPortal, t);
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        gl_PointSize = clamp(240.0 / -mv.z, 1.5, 10.0) * (0.6 + 0.8 * t);
+        vA = sin(3.14159 * t); vT = t;
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: /* glsl */`
+      uniform float uOpacity; varying float vA; varying float vT;
+      void main() { float d = length(gl_PointCoord - 0.5); float a = exp(-d * 8.0) * vA * uOpacity;
+        vec3 col = mix(vec3(0.25, 0.9, 1.0), vec3(1.0, 0.4, 0.95), vT);
+        gl_FragColor = vec4(col * a * 1.6, a); }`,
+  });
+}
+
+/** Holographic hexagon floor for the central aisle, with pulses travelling towards the portal. */
+export function hexFloorMaterial() {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { uTime: time },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader: /* glsl */`
+      ${SSTEP}
+      uniform float uTime; varying vec2 vUv;
+      float hexDist(vec2 p) { p = abs(p); return max(dot(p, normalize(vec2(1.0, 1.7320508))), p.x); }
+      void main() {
+        vec2 uv = vec2(vUv.x * 9.0, vUv.y * 74.0) * 1.4;
+        vec2 r = vec2(1.0, 1.7320508), h = r * 0.5;
+        vec2 a = mod(uv, r) - h, b = mod(uv - h, r) - h;
+        vec2 g = dot(a, a) < dot(b, b) ? a : b;
+        float edge = sstep(0.44, 0.5, hexDist(g));
+        float pulse = sstep(0.06, 0.0, abs(fract(vUv.y * 3.0 + uTime * 0.35) - 0.5) - 0.42);
+        float side = sstep(0.5, 0.2, abs(vUv.x - 0.5));
+        float a2 = (edge * (0.16 + pulse * 0.8)) * side;
+        gl_FragColor = vec4(vec3(0.22, 0.85, 1.0) * a2, a2);
+      }`,
+  });
+}
+
