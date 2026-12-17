@@ -30,7 +30,8 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color('#03060c');
 scene.fog = new THREE.FogExp2('#03060c', 0.0095);
 
-const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 1600);
+// near = 0.5 (not 0.1): five times more depth precision, so stacked layers no longer flicker at a distance.
+const camera = new THREE.PerspectiveCamera(50, 1, 0.5, 1500);
 
 // Cinematic chain (pmndrs/postprocessing): ambient occlusion -> depth of field (only while focusing a
 // sphere) -> mipmap bloom, vignette, film grain and ACES filmic tone mapping -> chromatic aberration -> SMAA.
@@ -45,7 +46,8 @@ const dofPass = new EffectPass(camera, dof);
 dofPass.enabled = false;
 composer.addPass(dofPass);
 // 6 mip levels instead of 8: measured ~0.8 ms less per frame at 2160 × 1350 with a glow that is still wide.
-const bloom = new BloomEffect({ mipmapBlur: true, levels: 6, luminanceThreshold: 0.32, luminanceSmoothing: 0.25, intensity: 1.35, radius: 0.75 });
+// Threshold above the brightness of text and panels: neon, LEDs and glass rims glow; labels stay sharp.
+const bloom = new BloomEffect({ mipmapBlur: true, levels: 6, luminanceThreshold: 0.62, luminanceSmoothing: 0.18, intensity: 1.6, radius: 0.75 });
 const noise = new NoiseEffect({ premultiply: true });
 noise.blendMode.opacity.value = 0.22;
 composer.addPass(new EffectPass(camera, bloom, new VignetteEffect({ offset: 0.3, darkness: 0.62 }), noise,
@@ -76,6 +78,16 @@ function trackFrame(dt) {
   const avg = quality.samples.reduce((a, b) => a + b, 0) / quality.samples.length;
   quality.samples.length = 0;
   quality.fps = 1 / avg;
+  // Every change reallocates the render targets and shows as a flash, so change rarely and only on evidence:
+  // three slow windows in a row to go down, five fast ones to go up, never twice within 8 s, at most 2 raises.
+  const now = performance.now();
+  quality.slow = avg > 1 / 45 ? (quality.slow ?? 0) + 1 : 0;
+  quality.fast = avg < 1 / 58 ? (quality.fast ?? 0) + 1 : 0;
+  if (now - (quality.changedAt ?? 0) < 8000) return;
+  if (quality.slow < 3 && (quality.fast < 5 || (quality.raises ?? 0) >= 2)) return;
+  quality.changedAt = now;
+  if (quality.fast >= 5) quality.raises = (quality.raises ?? 0) + 1;
+  quality.slow = 0; quality.fast = 0;
   if (avg > 1 / 45 && quality.ratio <= quality.min && quality.ao) { quality.ao = false; }   // last resort: drop AO
   else if (avg > 1 / 45 && quality.ratio > quality.min) { quality.ratio = Math.max(quality.min, quality.ratio - 0.25); applyQuality(); }
   else if (avg < 1 / 58 && quality.ratio < quality.max) { quality.ratio = Math.min(quality.max, quality.ratio + 0.25); applyQuality(); }
@@ -124,7 +136,10 @@ function updateRig(dt) {
     rig.sway += dt;   // slow drift so the scene never looks frozen
     const end = rig.curve ? rig.curve.points.at(-1) : camera.position;
     const off = tmpOff.copy(end).sub(rig.toTarget);
-    off.applyAxisAngle(UP, Math.sin(rig.sway * 0.12) * (reducedMotion ? 0 : 0.12));
+    // The drift is bounded in distance, not in angle: with a far target a fixed angle swung the camera several
+    // units sideways, through the cabinets and ducts (the sudden flashes in the data center).
+    const maxAngle = Math.min(0.12, 1.5 / Math.max(off.length(), 1));
+    off.applyAxisAngle(UP, Math.sin(rig.sway * 0.12) * (reducedMotion ? 0 : maxAngle));
     camera.position.copy(rig.toTarget).add(off);
     target.copy(rig.toTarget);
     camera.lookAt(target);
@@ -140,7 +155,7 @@ function updateRig(dt) {
   // Portal dive: field-of-view kick, chromatic aberration and warp streaks.
   camera.fov = 50 + 26 * warp;
   if (camera.fov !== lastFov) { lastFov = camera.fov; camera.updateProjectionMatrix(); }   // only when it changes
-  world.mirrorEveryFrame = rig.t < 1 || controls.enabled;
+  world.mirrorEveryFrame = true;   // a 30 Hz reflection shimmers while the camera drifts: stability first
   const ab = 0.0006 + 0.012 * warp;
   chroma.offset.set(ab, ab);
   world.warpMat.uniforms.uOpacity.value = warp;
