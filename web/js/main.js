@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import {
-  BloomEffect, ChromaticAberrationEffect, DepthOfFieldEffect, EffectComposer, EffectPass, NoiseEffect, RenderPass,
+  BloomEffect, ChromaticAberrationEffect, DepthOfFieldEffect, EffectComposer, EffectPass, RenderPass,
   SMAAEffect, SMAAPreset, ToneMappingEffect, ToneMappingMode, VignetteEffect,
 } from 'postprocessing';
 import { N8AOPostPass } from 'n8ao';
@@ -34,7 +34,7 @@ scene.fog = new THREE.FogExp2('#03060c', 0.0095);
 const camera = new THREE.PerspectiveCamera(50, 1, 0.5, 1500);
 
 // Cinematic chain (pmndrs/postprocessing): ambient occlusion -> depth of field (only while focusing a
-// sphere) -> mipmap bloom, vignette, film grain and ACES filmic tone mapping -> chromatic aberration -> SMAA.
+// sphere) -> mipmap bloom, vignette and ACES filmic tone mapping -> chromatic aberration -> SMAA.
 const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType });
 composer.addPass(new RenderPass(scene, camera));
 const ao = new N8AOPostPass(scene, camera, 1, 1);
@@ -48,9 +48,8 @@ composer.addPass(dofPass);
 // 6 mip levels instead of 8: measured ~0.8 ms less per frame at 2160 × 1350 with a glow that is still wide.
 // Threshold above the brightness of text and panels: neon, LEDs and glass rims glow; labels stay sharp.
 const bloom = new BloomEffect({ mipmapBlur: true, levels: 6, luminanceThreshold: 0.9, luminanceSmoothing: 0.08, intensity: 1.7, radius: 0.75 });
-const noise = new NoiseEffect({ premultiply: true });
-noise.blendMode.opacity.value = 0.22;
-composer.addPass(new EffectPass(camera, bloom, new VignetteEffect({ offset: 0.3, darkness: 0.62 }), noise,
+// No film grain: it changes every pixel every frame and doubled the measured per-pixel flicker (4.5 vs 1.9 / 255).
+composer.addPass(new EffectPass(camera, bloom, new VignetteEffect({ offset: 0.3, darkness: 0.62 }),
   new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC })));
 const chroma = new ChromaticAberrationEffect({ offset: new THREE.Vector2(0.0006, 0.0006), radialModulation: true, modulationOffset: 0.25 });
 composer.addPass(new EffectPass(camera, chroma));

@@ -113,6 +113,10 @@ piden las II Jornadas (título, planteamiento, objetivo e hipótesis, metodolog�
   - Parpadeo oscuro al centro: los anillos del vórtice del portal barrían bandas oscuras (variación de brillo medida
     del 241 %); ahora tiene un brillo base con modulación suave (6 % en el centro). Los LED pulsan en vez de
     encenderse y apagarse de golpe. Se midió cuadro a cuadro con `__presentation.tick(dt)`.
+  - Parpadeo en la portada: sin grano de película (cambiaba cada píxel en cada cuadro: variación por píxel 4.5 frente
+    a 1.9 de 255 sin él), sin indicadores que parpadeen en la interfaz, sin líneas de barrido mezcladas sobre el
+    lienzo, sin lluvia en la portada y con el fondo de la pantalla de inicio desenfocado. En la portada la variación
+    por píxel queda en 0–0.05, y en 1.8 sólo donde hay movimiento real (paquetes y pulsos del pasillo).
   - Oclusión ambiental sólo en la sala (en la galaxia aportaba poco y costaba ≈ 1 ms); *bloom* con 6 niveles en vez
     de 8 (≈ 0.8 ms menos).
   - Lógica por cuadro sin crear objetos (cámara, anotaciones, selección, transiciones y colores escriben en
