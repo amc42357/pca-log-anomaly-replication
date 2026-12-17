@@ -7,8 +7,8 @@ import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import {
-  beamMaterial, dustMaterial, gridMaterial, ledMaterial, nebulaMaterial, packetMaterial, portalMaterial,
-  rainMaterial, sphereMaterial, starMaterial, warpMaterial,
+  beamMaterial, dustMaterial, gridMaterial, hexFloorMaterial, ledMaterial, nebulaMaterial, packetMaterial, portalMaterial,
+  rainMaterial, sphereMaterial, starMaterial, streamMaterial, warpMaterial,
 } from './shaders.js';
 import { doorTexture, floorTextures, rng, serverRackTexture } from './textures.js';
 import { label } from './labels.js';
@@ -189,8 +189,45 @@ export class World {
       room.add(faces);
     });
 
-    // Status LEDs (blink in the shader); the failing rack is marked in the second seed.
+    // Neon edges on every cabinet front (red on the failing one) and a light line on the plinth.
     this.alarmSlotIndex = slots.findIndex((sl) => sl.side === 1 && sl.i === 1 && sl.j === 3);
+    const edges = new THREE.InstancedMesh(new THREE.BoxGeometry(0.045, RACK.h - 0.1, 0.045), new THREE.MeshBasicMaterial({ toneMapped: false }), slots.length * 2);
+    const plinths = new THREE.InstancedMesh(new THREE.BoxGeometry(RACK.w - 0.1, 0.035, 0.04), new THREE.MeshBasicMaterial({ toneMapped: false }), slots.length);
+    const neon = new THREE.Color('#2ad4ff').multiplyScalar(1.4), neonAlarm = new THREE.Color('#ff3352').multiplyScalar(2);
+    slots.forEach((sl, k) => {
+      const c = k === this.alarmSlotIndex ? neonAlarm : neon;
+      for (const e of [-1, 1]) {
+        m.makeTranslation(sl.x + e * (RACK.w / 2 - 0.06), RACK.h / 2 + 0.12, sl.z + RACK.d / 2 + 0.03);
+        edges.setMatrixAt(k * 2 + (e > 0 ? 1 : 0), m); edges.setColorAt(k * 2 + (e > 0 ? 1 : 0), c);
+      }
+      m.makeTranslation(sl.x, 0.16, sl.z + RACK.d / 2 + 0.03); plinths.setMatrixAt(k, m); plinths.setColorAt(k, c);
+    });
+    room.add(edges, plinths);
+
+    // Log streams: particles rise from the cabinets and flow along the ceiling into the portal.
+    const S = 2600;
+    const sStart = new Float32Array(S * 3), sSeed = new Float32Array(S * 2);
+    for (let i = 0; i < S; i++) {
+      const sl = slots[Math.floor(rand() * slots.length)];
+      sStart.set([sl.x + (rand() - 0.5) * 1.6, RACK.h + 0.3, sl.z + (rand() - 0.5) * 1.2], i * 3);
+      sSeed.set([rand(), 0.05 + rand() * 0.07], i * 2);
+    }
+    const sg = new THREE.BufferGeometry();
+    sg.setAttribute('position', new THREE.BufferAttribute(sStart, 3));
+    sg.setAttribute('aStart', new THREE.BufferAttribute(sStart, 3));
+    sg.setAttribute('aSeed', new THREE.BufferAttribute(sSeed, 2));
+    this.streamMat = streamMaterial(PORTAL);
+    const streams = new THREE.Points(sg, this.streamMat);
+    streams.frustumCulled = false;
+    room.add(streams);
+
+    // Holographic hexagon floor along the central aisle.
+    const hex = new THREE.Mesh(new THREE.PlaneGeometry(9, 74), hexFloorMaterial());
+    hex.rotation.x = -Math.PI / 2;
+    hex.position.set(0, 0.025, -6);
+    room.add(hex);
+
+    // Status LEDs (blink in the shader); the failing rack is marked in the second seed.
     const perRack = 8;
     const ledGeo = new THREE.BoxGeometry(0.16, 0.06, 0.03);
     const seeds = new Float32Array(slots.length * perRack * 2);
@@ -277,6 +314,18 @@ export class World {
     this.alarmBeacon.position.set(alarm.x, RACK.h + 0.4, alarm.z + 0.6);
     room.add(this.alarmBeacon);
     this.alarmSlot = new THREE.Vector3(alarm.x, 3, alarm.z);
+    // Hologram over the failing cabinet: two counter-rotating rings and a tag.
+    this.alarmHolo = new THREE.Group();
+    this.alarmHolo.position.set(alarm.x, RACK.h + 2.2, alarm.z + 1.2);
+    const holoMat = new THREE.MeshBasicMaterial({ color: '#ff4d5e', transparent: true, opacity: 0.85, side: THREE.DoubleSide, toneMapped: false });
+    this.holoA = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.03, 8, 80), holoMat);
+    this.holoB = new THREE.Mesh(new THREE.TorusGeometry(0.8, 0.02, 8, 64), holoMat);
+    this.holoA.rotation.x = Math.PI / 2;
+    const tag = label('bloque anómalo', { color: '#ff6b78', size: 0.36, glow: '#ff4d5e' });
+    tag.position.y = 1.55;
+    this.alarmHolo.add(this.holoA, this.holoB, tag);
+    this.alarmHolo.visible = false;
+    room.add(this.alarmHolo);
 
     // Falling log lines (the shader loops them; the CPU never touches the buffer again).
     const N = 6000;
@@ -497,6 +546,36 @@ export class World {
     this.ceiling.add(cplane, cedge, clabel);
     galaxy.add(this.ceiling);
 
+    // Shockwave of the arrival burst.
+    this.shock = new THREE.Mesh(new THREE.TorusGeometry(1, 0.08, 12, 160),
+      new THREE.MeshBasicMaterial({ color: '#7fe9ff', transparent: true, opacity: 0, toneMapped: false }));
+    this.shock.rotation.x = Math.PI / 2;
+    this.shock.visible = false;
+    galaxy.add(this.shock);
+    this.shockT = 1;
+
+    // The 29 event columns of the raw-count variant as a floating strip; E2 can be ejected.
+    this.strip = new THREE.Group();
+    this.strip.position.set(-4, 29, -18);
+    this.e2Index = this.data.events.indexOf('E2');
+    this.data.events.forEach((e, j) => {
+      const isE2 = j === this.e2Index;
+      const col = isE2 ? '#ff5cf0' : '#38e1ff';
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(1.25, 3.2, 0.35), new THREE.MeshPhysicalMaterial({
+        color: col, emissive: col, emissiveIntensity: isE2 ? 1.4 : 0.5, metalness: 0.2, roughness: 0.2, clearcoat: 1, transparent: true, opacity: 0.85 }));
+      slab.position.x = (j - 14) * 1.55;
+      const t = label(e, { color: isE2 ? '#ffd1fb' : '#bfefff', size: 0.5 });
+      t.position.set(slab.position.x, -2.3, 0.2);
+      this.strip.add(slab, t);
+      if (isE2) { this.e2Slab = slab; this.e2Label = t; }
+    });
+    const stripTitle = label('las 29 columnas de conteos que usa el detector', { color: '#8ea3bf', size: 0.8 });
+    stripTitle.position.set(0, 2.9, 0);
+    this.strip.add(stripTitle);
+    this.strip.visible = false;
+    this.e2Out = 0; this.e2Target = 0;
+    galaxy.add(this.strip);
+
     // Selection halo.
     this.halo = new THREE.Mesh(new THREE.TorusGeometry(1, 0.045, 12, 96), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
     this.halo.visible = false;
@@ -534,7 +613,24 @@ export class World {
     this.paint();
   }
 
-  setAlpha(index) { this.alphaIndex = index; this.paint(); }
+  setAlpha(index) { if (index !== this.alphaIndex) this.flash = 1; this.alphaIndex = index; this.paint(); }
+
+  /** Arrival: every sphere starts at the centre and bursts out to its tower, with a shockwave. */
+  burst(delay = 0) {
+    for (let i = 0; i < this.n; i++) this.cur.set([0, 14, 0], i * 3);
+    this.setLayout(this.layout);
+    this.morph = -delay / 2.2;     // a negative morph holds the spheres at the centre until the camera arrives
+    this.shockT = -delay / 1.6;
+    this.dirty = true;
+  }
+
+  ejectE2(out) { this.e2Target = out ? 1 : 0; }
+
+  /** A point on the Q ceiling, near its front corner, for annotations. */
+  ceilingPoint() {
+    const half = R * 1.9 / 2 - 7;
+    return new THREE.Vector3(half, this.height(this.threshold()), half).add(this.galaxy.position);
+  }
   setColoring(mode) { this.coloring = mode; this.paint(); }
   threshold() { return this.data.variants[this.variant].q[this.alphaIndex]; }
 
@@ -544,6 +640,7 @@ export class World {
     this.floor.visible = !!this.visible.floor;
     this.threads.visible = !!this.visible.threads;
     this.ceiling.visible = !!this.visible.ceiling;
+    this.points.visible = this.visible.points !== false;
   }
 
   classOf(i) {
@@ -649,6 +746,28 @@ export class World {
       this.halo.scale.setScalar(this.scale[i] * (2.2 + 0.3 * Math.sin(t * 3)));
       this.halo.rotation.x = t * 0.9; this.halo.rotation.y = t * 0.6;
     }
+
+    // ceiling flash, shockwave, E2 strip and alarm hologram
+    this.flash = Math.max(0, (this.flash ?? 0) - dt * 2.5);
+    this.ceiling.children[0].material.uniforms.uFlash.value = this.flash;
+    if (this.shockT < 1) {
+      this.shockT = Math.min(1, this.shockT + dt / 1.6);
+      this.shock.visible = this.shockT > 0;
+      this.shock.scale.setScalar(1 + this.shockT * 55);
+      this.shock.position.y = 14 - this.shockT * 12;
+      this.shock.material.opacity = 1 - this.shockT;
+    } else this.shock.visible = false;
+    this.strip.visible = !!this.visible.strip;
+    this.e2Out += (this.e2Target - this.e2Out) * Math.min(1, dt * 2.2);
+    if (this.e2Slab) {
+      const o = this.e2Out;
+      this.e2Slab.position.set((this.e2Index - 14) * 1.55 + o * 4, o * 14, o * 8);
+      this.e2Slab.rotation.set(o * 1.2, o * 2.4, o * 0.8);
+      this.e2Slab.material.opacity = 0.85 * (1 - o * 0.85);
+      this.e2Label.position.set(this.e2Slab.position.x, this.e2Slab.position.y - 2.3, 0.2 + o * 8);
+    }
+    this.alarmHolo.visible = this.alarm;
+    if (this.alarm) { this.holoA.rotation.z = t * 1.4; this.holoB.rotation.y = -t * 1.8; this.holoB.rotation.x = t * 0.7; }
 
     const goal = this.visible.towersFade ? 0 : 1;
     this.towers.material.opacity += (goal - this.towers.material.opacity) * Math.min(1, dt * 2.5);

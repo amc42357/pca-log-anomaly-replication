@@ -92,11 +92,19 @@ piden las II Jornadas (título, planteamiento, objetivo e hipótesis, metodolog�
   servidores con bahías y etiquetas, losetas perforadas): ninguna imagen que descargar.
 - **Modificar el código:** las fuentes están en `web/js/`; tras editarlas, `cd web && npm install && npm run build`
   regenera `web/dist/app.js` (`npm run dev` lo recompila al guardar).
+- **Anotaciones en 3D:** al llegar a cada nivel de datos, unas etiquetas cuelgan de esferas concretas con una línea
+  guía y explican qué se ve (la huella más común, la anómala que más se repite y en qué evento difiere, la falsa
+  alarma más grande, la anomalía no detectada, de dónde salen las falsas alarmas de los conteos crudos). Se
+  calculan en el navegador a partir de `scene.json`; ningún número está escrito a mano en el código.
+- **Momentos de la exposición:** la sala de datos con columnas de registros que fluyen al portal; la entrada a la
+  galaxia con las 589 huellas brotando del centro y una onda expansiva; en el nivel 7 la columna E2 sale disparada
+  de la tira de 29 columnas; en el nivel 8, un marcador en 3D (gris: artículo, oro: réplica que coincide,
+  magenta: réplica que no coincide).
 - **Rendimiento:** lo que se anima cada cuadro (lluvia de registros, LED, pulsos, portal, polvo, piso y techo) corre
   en *shaders*; la CPU sólo recalcula posiciones durante una transición. Se dibuja sólo el lado del portal donde
   está la cámara, la oclusión y el reflejo van a media resolución y, si el equipo no sostiene 45 fps, baja la
-  resolución y, como último recurso, se apaga la oclusión. Medido en un M4 Pro a 2160 × 1350: 12 ms por cuadro en la
-  sala y 10 ms en la galaxia.
+  resolución y, como último recurso, se apaga la oclusión. Medido en un M4 Pro a 2160 × 1350: 11 ms por cuadro en la
+  sala y 7 ms en la galaxia.
 - **Regenerar los datos:** `python src/export_web.py` (o el paso `web` de `main.py`). Si existen los datos
   crudos, añade el texto de cada tipo de evento.
 - **Controles:** <kbd>Enter</kbd> inicia (pantalla completa), <kbd>→</kbd>/<kbd>espacio</kbd> avanza, <kbd>←</kbd> retrocede, <kbd>0</kbd>–<kbd>9</kbd> salta
