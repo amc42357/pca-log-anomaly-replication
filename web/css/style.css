@@ -226,3 +226,19 @@ body.nohud #hud, body.nohud .frame { display: none; }
 
 .profiler { position: fixed; right: 1rem; top: 3.6rem; z-index: 9; margin: 0; padding: .5rem .7rem; font: 500 .72rem var(--mono);
   color: #9fe9ff; background: rgba(0, 0, 0, .7); border: 1px solid var(--line); pointer-events: none; }
+
+/* ---------------------------------------------------------------- exploration controls */
+.ctl { margin: .9rem 0 .4rem; }
+.ctl > label { display: block; font: 600 .8rem var(--mono); color: var(--muted); letter-spacing: .04em; margin-bottom: .4rem; }
+.ctl select { width: 100%; font: 500 .88rem var(--font); color: var(--ink); background: rgba(4, 12, 24, .85); border: 1px solid var(--line);
+  padding: .5rem .6rem; border-radius: 0; outline: none; cursor: pointer; }
+.ctl select:focus { border-color: var(--cyan); box-shadow: 0 0 0 2px rgba(56, 225, 255, .25); }
+.axis-pick { display: grid; grid-template-columns: repeat(3, 1fr); gap: .45rem; }
+.axis-pick label { font: 700 .75rem var(--mono); color: var(--cyan); display: grid; gap: .25rem; }
+.axis-pick select { font-size: .8rem; padding: .4rem; }
+.seg3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: .35rem; margin: .6rem 0; }
+.seg3 button { font: 600 .8rem var(--mono); color: var(--ink); background: rgba(56, 225, 255, .06); border: 1px solid var(--line); padding: .45rem; cursor: pointer; }
+.seg3 button.on { background: var(--cyan); color: var(--bg); box-shadow: 0 0 14px rgba(56, 225, 255, .5); }
+.slider.k input[type=range] { background: linear-gradient(90deg, #1b6a80, var(--cyan)); }
+.slider.k input[type=range]::-webkit-slider-thumb { box-shadow: 0 0 0 4px rgba(56, 225, 255, .35), 0 0 18px var(--cyan); }
+.slider input[type=range]:disabled { opacity: .35; }

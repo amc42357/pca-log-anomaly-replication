@@ -18,7 +18,8 @@ const fmt = (x) => Math.round(x).toLocaleString('es-MX');
 const PAPER_ALPHA_INDEX = 20;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-const data = await fetch('data/scene.json').then((r) => r.json());
+// no-cache: revalidate with the server, so an updated scene.json is never mixed with an older cached copy
+const data = await fetch('data/scene.json', { cache: 'no-cache' }).then((r) => r.json());
 data._tfidf = detection(data, 'tfidf_l2', PAPER_ALPHA_INDEX);
 
 // ------------------------------------------------------------------ renderer and post-processing
@@ -216,7 +217,26 @@ const LEGEND = `<div class="legend">
   <span style="--c:#ffc247">anomalía detectada</span><span style="--c:#ff5cf0">falsa alarma</span>
   <span style="--c:#ff8a3d">anomalía no detectada</span><span style="--c:#1b6a80">normal, sin alarma</span></div>`;
 
+// ---- interactive controls: every number below is recomputed from scene.json on each change
+const AXIS_NAMES = ['X', 'Z', 'Y'];
+const kSliderHtml = () => `<div class="slider k"><label><span>k = <b id="k-v"></b> componentes · varianza retenida <b id="kvar-v"></b></span></label>
+  <input id="kslider" type="range" min="1" max="8" step="1" value="${world.currentK()}" aria-label="Componentes del subespacio normal">
+  <div class="ticks"><span>1</span><span class="paper-tick" id="k-default"></span><span>8</span></div></div>`;
+const alphaSliderHtml = () => `<div class="slider"><label><span>α = <b id="alpha-v"></b></span><span>techo Q = <b id="q-v"></b></span></label>
+  <input id="alpha" type="range" min="0" max="${data.alphas.length - 1}" step="1" value="${world.alphaIndex}" aria-label="Nivel de significancia">
+  <div class="ticks"><span>10⁻⁵</span><span class="paper-tick">α del artículo · 0.001</span><span>10⁻¹</span></div></div>`;
+
 const extras = {
+  explore() {
+    const opts = data.events.map((e) => `<option value="${e}">${e}${data.event_labels[e] ? ` · ${data.event_labels[e].slice(0, 42)}` : ''}</option>`).join('');
+    return `<div class="ctl"><label for="ev-pick">Resaltar las huellas que contienen el mensaje</label>
+      <select id="ev-pick"><option value="">— todas las huellas —</option>${opts}</select></div>
+      <div class="seg3" id="ev-kind"><button data-k="all" class="on">Todas</button><button data-k="normal">Normales</button><button data-k="anom">Anómalas</button></div>
+      <div class="stats" id="ev-live">
+        <div class="stat cyan"><span class="v" data-key="fp">0</span><span class="l">huellas</span></div>
+        <div class="stat"><span class="v" data-key="blocks">0</span><span class="l">bloques</span></div>
+        <div class="stat bad"><span class="v" data-key="share">0</span><span class="l">% anómalos</span></div></div>`;
+  },
   variance() {
     const vc = data.variants.tfidf_l2.var_cum;
     const kT = data.variants.tfidf_l2.k, kR = data.variants.raw29.k;
@@ -224,14 +244,17 @@ const extras = {
       <div class="vbar ${i < kT ? 'in' : ''}"><span class="name">CP${i + 1}</span>
         <span class="track"><span class="fill" data-w="${(100 * c).toFixed(1)}" style="--d:${i * 0.18}s"></span><span class="line95"></span></span>
         <span class="val">${(100 * c).toFixed(1)} %</span></div>`).join('');
+    const sel = (axis, k) => `<label>${AXIS_NAMES[k]}<select data-axis="${k}">${[0, 1, 2, 3, 4].map((c) =>
+      `<option value="${c}" ${world.axisPick[k] === c ? 'selected' : ''}>CP${c + 1} · ${(100 * data.pc_var[c]).toFixed(1)} %</option>`).join('')}</select></label>`;
     return `<div class="board"><h3>Varianza acumulada · línea roja: 95 %</h3>${bars}</div>
-      <p class="note">TF-IDF + L2 llega al 95 % con k = ${kT}; con conteos crudos, con k = ${kR}, como la Tabla 5 del artículo.</p>`;
+      <p class="note">TF-IDF + L2 llega al 95 % con k = ${kT}; con conteos crudos, con k = ${kR}, como la Tabla 5 del artículo.</p>
+      <div class="ctl axes"><label>Elegir qué componentes van en cada eje</label><div class="axis-pick">${[0, 1, 2].map((k) => sel(AXIS_NAMES[k], k)).join('')}</div></div>`;
+  },
+  kExplore() {
+    return `${kSliderHtml()}<p class="note">Con el umbral del artículo (α = 0.001):</p><div id="live">${statsShell()}</div>`;
   },
   alpha() {
-    return `<div class="slider"><label><span>α = <b id="alpha-v"></b></span><span>techo Q = <b id="q-v"></b></span></label>
-      <input id="alpha" type="range" min="0" max="${data.alphas.length - 1}" step="1" value="${PAPER_ALPHA_INDEX}" aria-label="Nivel de significancia">
-      <div class="ticks"><span>10⁻⁵</span><span class="paper-tick">α del artículo · 0.001</span><span>10⁻¹</span></div></div>
-      <div id="live">${statsShell()}</div>${LEGEND}`;
+    return `${alphaSliderHtml()}${kSliderHtml()}<div id="live">${statsShell()}</div>${LEGEND}`;
   },
   mystery() {
     const cells = data.events.map((e) => `<div class="${e === 'E2' ? 'e2' : ''}" title="${data.event_labels[e] ?? e}">${e}</div>`).join('');
@@ -242,6 +265,7 @@ const extras = {
         <button data-v="raw28"><kbd>2</kbd> Quitar E2 · k = ${data.variants.raw28.k}</button>
         <button data-v="raw29_k5"><kbd>3</kbd> 29 columnas · k = ${data.variants.raw29_k5.k}</button>
       </div>
+      ${kSliderHtml()}${alphaSliderHtml()}
       <div id="live">${statsShell()}</div>
       <div class="board compact"><h3>Artículo · conteos crudos</h3>
         <div class="row"><span>detectadas / falsas alarmas</span><span>${fmt(data.paper.raw[0])} / ${fmt(data.paper.raw[1])}</span></div></div>
@@ -267,34 +291,97 @@ const extras = {
   },
 };
 
+/** One update per animation frame however fast the control fires. */
+function onInput(el, fn, event = 'input') {
+  let pending = null;
+  el.addEventListener(event, (e) => {
+    if (pending === null) requestAnimationFrame(() => { fn(pending); pending = null; });
+    pending = e.target.value;
+  });
+}
+
+let calloutTimer = 0;
+/** Annotations follow the values: recomputed once the audience stops moving a control. */
+function recallouts(delay = 0.4) {
+  clearTimeout(calloutTimer);
+  callouts.set([]);
+  calloutTimer = setTimeout(() => { const L = LEVELS[level]; if (L.callouts) callouts.set(L.callouts(data, world), delay); }, 650);
+}
+
+function refreshK() {
+  if (!$('kslider')) return;
+  const k = world.currentK(), v = data.variants[world.variant];
+  $('kslider').value = k;
+  $('kslider').disabled = !world.canChooseK();
+  $('k-v').textContent = k;
+  $('kvar-v').textContent = `${(100 * v.var_cum[k - 1]).toFixed(1)} %`;
+  $('k-default').textContent = `regla del 95 %: k = ${v.k}`;
+}
+
+function refreshExplore() {
+  const pick = $('ev-pick').value, kind = document.querySelector('#ev-kind .on').dataset.k;
+  const j = pick ? data.events.indexOf(pick) : -1;
+  const { n, anomalous, counts } = data.vectors;
+  const match = (i) => (j < 0 || counts[i][j] > 0)
+    && (kind === 'all' || (kind === 'anom') === (anomalous[i] / n[i] >= 0.5));
+  world.setHighlight(j < 0 && kind === 'all' ? null : match);
+  let fps = 0, blocks = 0, anom = 0;
+  for (let i = 0; i < n.length; i++) if (match(i)) { fps++; blocks += n[i]; anom += anomalous[i]; }
+  const set = (key, v, dec = 0) => tweenNumber(document.querySelector(`#ev-live [data-key="${key}"]`), v, { decimals: dec, ms: 500 });
+  set('fp', fps); set('blocks', blocks); set('share', blocks ? (100 * anom) / blocks : 0, 1);
+  callouts.set([]);   // the guided annotations step aside while the audience explores
+}
+
 function wireExtra(name) {
   if (name === 'variance') {
     requestAnimationFrame(() => requestAnimationFrame(() => document.querySelectorAll('.fill').forEach((b) => { b.style.width = `${b.dataset.w}%`; })));
+    document.querySelectorAll('[data-axis]').forEach((sel) => sel.addEventListener('change', () => {
+      const k = +sel.dataset.axis, c = +sel.value, pick = [...world.axisPick];
+      const other = pick.indexOf(c);
+      if (other >= 0 && other !== k) pick[other] = pick[k];   // keep the three axes distinct: swap
+      pick[k] = c;
+      document.querySelectorAll('[data-axis]').forEach((s2) => { s2.value = pick[+s2.dataset.axis]; });
+      world.setAxes(pick);
+      recallouts(1.6);
+    }));
   }
-  if (name === 'alpha' || name === 'mystery') refreshLive();
-  if (name === 'alpha') {
-    let pending = null;   // coalesce slider events: at most one recount per animation frame
-    $('alpha').addEventListener('input', (e) => {
-      if (pending === null) requestAnimationFrame(() => { world.setAlpha(pending); refreshLive(); pending = null; });
-      pending = +e.target.value;
-    });
+  if (name === 'explore') {
+    $('ev-pick').addEventListener('change', refreshExplore);
+    document.querySelectorAll('#ev-kind button').forEach((b) => b.addEventListener('click', () => {
+      document.querySelectorAll('#ev-kind button').forEach((x) => x.classList.toggle('on', x === b));
+      refreshExplore();
+    }));
+    refreshExplore();
   }
+  if ($('alpha')) onInput($('alpha'), (v) => { world.setAlpha(+v); refreshLive(); recallouts(); });
+  if ($('kslider')) onInput($('kslider'), (v) => { world.setK(+v); refreshK(); refreshLive(); syncChoices(); recallouts(1.8); });
+  refreshK();
+  if ($('live')) refreshLive();
   if (name === 'mystery') document.querySelectorAll('.choices button').forEach((b) => b.addEventListener('click', () => chooseVariant(b.dataset.v)));
 }
 
+/** The three preset buttons of level 7 stay in sync with the sliders. */
+function syncChoices() {
+  const k = world.currentK();
+  document.querySelectorAll('.choices button').forEach((b) => {
+    const on = b.dataset.v === 'raw29_k5' ? world.variant === 'raw29' && k === 5 : b.dataset.v === world.variant && k === data.variants[b.dataset.v].k;
+    b.classList.toggle('on', on);
+  });
+}
+
 function chooseVariant(v) {
-  world.setVariant(v);
-  document.querySelectorAll('.choices button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
-  document.querySelectorAll('#cols .e2').forEach((c) => c.classList.toggle('gone', v === 'raw28'));
-  world.ejectE2(v === 'raw28');
+  if (v === 'raw29_k5') { world.setVariant('raw29'); world.setK(5); } else world.setVariant(v);
+  document.querySelectorAll('#cols .e2').forEach((c) => c.classList.toggle('gone', world.variant === 'raw28'));
+  world.ejectE2(world.variant === 'raw28');
+  syncChoices();
+  refreshK();
   refreshLive();
-  const L = LEVELS[level];
-  if (L.callouts) callouts.set(L.callouts(data, world), 2.4);   // after the spheres settle
+  recallouts(1.8);
 }
 
 function refreshLive() {
   if (!$('live')) return;
-  const s = detection(data, world.variant, world.alphaIndex);
+  const s = detection(data, world.variant, world.alphaIndex, world.currentK());
   for (const [k, , , dec] of STAT_KEYS) {
     const el = document.querySelector(`#live [data-key="${k}"]`);
     if (el) tweenNumber(el, s[k], { decimals: dec, ms: 650 });
@@ -363,7 +450,12 @@ function go(i) {
 
   world.setRoom(L.room ?? { rain: 0.05 });
   const G = L.galaxy;
+  clearTimeout(calloutTimer);
   if (G) {
+    // explorations do not leak into the next level: default k, all footprints, default axes
+    world.kOverride = null;
+    if (world.highlight) world.setHighlight(null);
+    if (L.extra !== 'variance' && world.axisPick.join() !== '0,1,2') world.setAxes([0, 1, 2]);
     world.show({ towers: !!G.towers || !!G.towersFade, towersFade: !!G.towersFade, axes: !!G.axes, floor: !!G.floor,
       threads: !!G.threads, ceiling: !!G.ceiling, strip: !!G.strip, points: G.points !== false });
     if (G.variant && G.variant !== world.variant) world.setVariant(G.variant);
@@ -498,8 +590,13 @@ function toggleFree() {
 
 window.addEventListener('keydown', (e) => {
   if (!started) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); begin(); } return; }
-  if (e.target.tagName === 'INPUT' && !['ArrowRight', 'ArrowLeft'].includes(e.key)) return;
-  if (e.target.tagName === 'INPUT') return;
+  // A focused control (slider, dropdown) keeps its own keys; the presenter's clicker (PageDown / PageUp) always
+  // changes level, and Escape releases the control so the arrows go back to the presentation.
+  if (['INPUT', 'SELECT'].includes(e.target.tagName)) {
+    if (e.key === 'PageDown' || e.key === 'PageUp') { e.preventDefault(); e.target.blur(); go(level + (e.key === 'PageDown' ? 1 : -1)); }
+    else if (e.key === 'Escape') e.target.blur();
+    return;
+  }
   if (['ArrowRight', ' ', 'PageDown'].includes(e.key)) { e.preventDefault(); go(level + 1); }
   else if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); go(level - 1); }
   else if (e.key === 'Escape') deselect();

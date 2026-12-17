@@ -6,7 +6,8 @@ same vector gets the same features and the same SPE, so a PCA with frequency wei
 rows is exactly the PCA on the 575,061 blocks.
 
 Writes ``web/data/scene.json`` and checks, before writing, that the counts it exports at
-alpha = 0.001 equal the replication tables (results/t4_metricas.csv, results/t14_raw_e2.csv).
+alpha = 0.001 equal the replication tables (results/t4_metricas.csv, results/t14_raw_e2.csv), also when they
+are recomputed from the per-k tables the presentation uses for its sliders (k = 1..8).
 
     python src/export_web.py
 """
@@ -25,6 +26,8 @@ from utils import PROCESSED, RAW, RESULTS, ROOT
 OUT = ROOT / "web" / "data" / "scene.json"
 ALPHAS = np.logspace(-5, -1, 41)   # slider range of the significance level; index 20 is 0.001
 ALPHA_PAPER = 0.001
+K_RANGE = range(1, 9)   # components of the normal subspace the presentation lets the audience explore
+N_PC = 5                # principal components exported for the axis selector
 
 # Counts the replication reports at alpha = 0.001 (README and results/t4, t8, t14).
 EXPECTED = {
@@ -75,8 +78,19 @@ def variant(F: np.ndarray, w: np.ndarray, k: int | None = None) -> dict:
     P = V[:, :kk]
     resid = Z - (Z @ P) @ P.T
     spe = np.einsum("ij,ij->i", resid, resid)
-    return {"k": kk, "lam": lam, "V": V, "var_cum": var_cum, "scores": Z @ V[:, :3], "spe": spe,
-            "q": [q_statistic(lam, kk, alpha=a) for a in ALPHAS], "q_paper": q_statistic(lam, kk, alpha=ALPHA_PAPER)}
+    by_k = {}
+    for k in K_RANGE:   # SPE and the Q threshold for every k, so the sliders recount without approximations
+        Pk = V[:, :k]
+        rk = Z - (Z @ Pk) @ Pk.T
+        by_k[k] = {"spe": sig(np.einsum("ij,ij->i", rk, rk)), "q": sig([q_statistic(lam, k, alpha=a) for a in ALPHAS])}
+    return {"k": kk, "lam": lam, "V": V, "var_cum": var_cum, "scores": Z @ V[:, :N_PC], "spe": spe,
+            "q": [q_statistic(lam, kk, alpha=a) for a in ALPHAS], "q_paper": q_statistic(lam, kk, alpha=ALPHA_PAPER),
+            "by_k": by_k}
+
+
+def sig(values, digits: int = 6) -> list[float]:
+    """Round to significant digits: a compact JSON that keeps every comparison against Q unchanged (checked)."""
+    return [float(f"{x:.{digits}g}") for x in np.asarray(values, dtype=float)]
 
 
 def counts(spe: np.ndarray, q: float, n: np.ndarray, anom: np.ndarray) -> tuple[int, int]:
@@ -135,6 +149,9 @@ def main() -> None:
         tp, fp = counts(v["spe"], v["q_paper"], n, anom)
         if (tp, fp) != EXPECTED[name]:
             raise SystemExit(f"{name}: exported counts {tp}/{fp} differ from the replication {EXPECTED[name]}")
+        bk = v["by_k"][v["k"]]   # the rounded per-k tables must give the same counts as the exact computation
+        if counts(np.array(bk["spe"]), bk["q"][20], n, anom) != (tp, fp):
+            raise SystemExit(f"{name}: rounded per-k tables change the counts at alpha = 0.001")
         out_variants[name] = {
             "k": v["k"],
             "var_cum": np.round(v["var_cum"], 6).tolist(),
@@ -142,9 +159,10 @@ def main() -> None:
             "q_paper": round(v["q_paper"], 8),
             "spe": np.round(v["spe"], 8).tolist(),
             "tp_fp_paper_alpha": [tp, fp],
+            "by_k": {str(k): v["by_k"][k] for k in K_RANGE} if name != "raw29_k5" else None,
         }
     t = variants["tfidf_l2"]
-    scale = float(np.abs(t["scores"]).max())
+    scale = float(np.abs(t["scores"][:, :3]).max())   # same scale as before for CP1-CP3; CP4-CP5 share it
     payload = {
         "generated_by": "src/export_web.py",
         "commit": git_commit(),
@@ -160,12 +178,13 @@ def main() -> None:
         "alpha_paper": ALPHA_PAPER,
         "events": events,
         "event_labels": event_labels(events),
-        "loadings_tfidf": np.round(t["V"][:, :3].T, 4).tolist(),
+        "loadings_tfidf": np.round(t["V"][:, :N_PC].T, 4).tolist(),
+        "pc_var": np.round(np.diff(np.concatenate([[0.0], t["var_cum"][:N_PC]])), 6).tolist(),
         "vectors": {
             "n": n.astype(int).tolist(),
             "anomalous": anom.astype(int).tolist(),
             "counts": X.astype(int).tolist(),
-            "pc": np.round(t["scores"] / scale, 5).tolist(),   # PC1-PC3 of TF-IDF + L2, scaled to [-1, 1]
+            "pc": np.round(t["scores"] / scale, 5).tolist(),   # PC1-PC5 of TF-IDF + L2 (PC1-PC3 span [-1, 1])
         },
         "variants": out_variants,
     }

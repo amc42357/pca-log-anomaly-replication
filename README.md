@@ -92,6 +92,16 @@ piden las II Jornadas (título, planteamiento, objetivo e hipótesis, metodolog�
   servidores con bahías y etiquetas, losetas perforadas): ninguna imagen que descargar.
 - **Modificar el código:** las fuentes están en `web/js/`; tras editarlas, `cd web && npm install && npm run build`
   regenera `web/dist/app.js` (`npm run dev` lo recompila al guardar).
+- **Exploración interactiva** (cada número se recalcula en el navegador a partir de `scene.json`):
+  - Nivel 3: elegir un tipo de mensaje (E1–E29) resalta las huellas que lo contienen y cuenta huellas, bloques y
+    % de anómalos; filtro de normales o anómalas.
+  - Nivel 4: elegir qué componente (CP1–CP5) va en cada eje.
+  - Nivel 5: deslizador de k (1–8): el SPE de cada huella y los conteos con α = 0.001 se recalculan.
+  - Niveles 6 y 7: α y k a la vez; en el 7, por variante (29 columnas o sin E2), lo que deja ver la inestabilidad
+    del detector de conteos respecto de k. `src/export_web.py` exporta el SPE y el umbral Q para cada k (1–8) y
+    comprueba que las 16 combinaciones de la tabla de sensibilidad (`results/t7_k.csv`) salen idénticas.
+  - Con un control enfocado, las flechas lo ajustan; el control remoto (PageDown/PageUp) siempre cambia de nivel y
+    `Esc` suelta el control.
 - **Anotaciones en 3D:** al llegar a cada nivel de datos, unas etiquetas cuelgan de esferas concretas con una línea
   guía y explican qué se ve (la huella más común, la anómala que más se repite y en qué evento difiere, la falsa
   alarma más grande, la anomalía no detectada, de dónde salen las falsas alarmas de los conteos crudos). Se

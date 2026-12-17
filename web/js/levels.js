@@ -9,17 +9,19 @@ const g = (x, y, z) => new THREE.Vector3(x, y, z).add(GALAXY);
 const v = (x, y, z) => new THREE.Vector3(x, y, z);
 
 /** Detection counts of one variant at one significance level, computed from the exported SPE. */
-export function detection(data, variant, alphaIndex) {
+export function detection(data, variant, alphaIndex, k) {
   const { n, anomalous } = data.vectors;
   const vv = data.variants[variant];
-  const q = vv.q[alphaIndex];
+  const kk = k ?? vv.k;
+  const t = vv.by_k?.[kk] ?? vv;   // per-k tables when available (sliders), the variant's own k otherwise
+  const q = t.q[alphaIndex];
   let tp = 0, fp = 0;
-  vv.spe.forEach((s, i) => { if (s > q) { tp += anomalous[i]; fp += n[i] - anomalous[i]; } });
+  t.spe.forEach((s, i) => { if (s > q) { tp += anomalous[i]; fp += n[i] - anomalous[i]; } });
   const totalAnom = data.totals.anomalous;
   const precision = tp + fp ? tp / (tp + fp) : 0;
   const recall = tp / totalAnom;
   const f = precision + recall ? (2 * precision * recall) / (precision + recall) : 0;
-  return { tp, fp, fn: totalAnom - tp, precision, recall, f, k: vv.k, q };
+  return { tp, fp, fn: totalAnom - tp, precision, recall, f, k: kk, q };
 }
 
 export function metricsFromCounts(tp, fp, actual) {
@@ -99,6 +101,7 @@ export const LEVELS = [
     title: 'De texto a números',
     camera: { pos: g(-24, 24, 34), target: g(0, 1, 2) },
     galaxy: { layout: 'city', towers: true, coloring: 'anomaly' },
+    extra: 'explore',
     callouts: (d, w) => {
       const n = d.vectors.n.length, common = argmax(n, (i) => d.vectors.n[i]);
       const bad = argmax(n, (i) => (isAnom(d, i) ? d.vectors.n[i] : -1));
@@ -149,8 +152,9 @@ export const LEVELS = [
     title: 'Lo normal y lo que sobra',
     camera: { pos: g(46, 16, 46), target: g(0, 10, 0) },
     galaxy: { layout: 'residual', towersFade: true, floor: true, threads: true, coloring: 'anomaly', variant: 'tfidf_l2' },
+    extra: 'kExplore',
     callouts: (d, w) => {
-      const n = d.vectors.n.length, spe = d.variants.tfidf_l2.spe;
+      const n = d.vectors.n.length, spe = w.currentSpe();
       const common = argmax(n, (i) => d.vectors.n[i]);
       const hi = argmax(n, (i) => spe[i]);
       return [
@@ -174,9 +178,9 @@ export const LEVELS = [
     galaxy: { layout: 'residual', towersFade: true, floor: true, threads: true, ceiling: true, coloring: 'detection', variant: 'tfidf_l2' },
     extra: 'alpha',
     callouts: (d, w) => {
-      const n = d.vectors.n.length, v = d.variants[w.variant], q = w.threshold();
-      const fa = argmax(n, (i) => (v.spe[i] > q ? d.vectors.n[i] - d.vectors.anomalous[i] : -1));
-      const miss = argmax(n, (i) => (v.spe[i] <= q ? d.vectors.anomalous[i] : -1));
+      const n = d.vectors.n.length, spe = w.currentSpe(), q = w.threshold();
+      const fa = argmax(n, (i) => (spe[i] > q ? d.vectors.n[i] - d.vectors.anomalous[i] : -1));
+      const miss = argmax(n, (i) => (spe[i] <= q ? d.vectors.anomalous[i] : -1));
       const common = argmax(n, (i) => d.vectors.n[i]);
       const out = [{ anchor: w.ceilingPoint(), color: '#ff6b78', offset: V(2, 7, 2), title: `Umbral Q = ${q.toPrecision(3)}`,
         body: 'cada esfera por encima del techo dispara una alarma.' }];
@@ -198,9 +202,10 @@ export const LEVELS = [
     galaxy: { layout: 'residual', towersFade: true, floor: true, threads: true, ceiling: true, coloring: 'detection', variant: 'raw29', strip: true },
     extra: 'mystery',
     callouts: (d, w) => {
-      const n = d.vectors.n.length, v = d.variants[w.variant], q = w.threshold(), e2 = d.events.indexOf('E2');
-      const s = detection(d, w.variant, w.alphaIndex);
-      if (w.variant === 'raw29') {
+      const n = d.vectors.n.length, q = w.threshold(), e2 = d.events.indexOf('E2');
+      const v = { spe: w.currentSpe(), k: w.currentK() };
+      const s = detection(d, w.variant, w.alphaIndex, w.currentK());
+      if (w.variant === 'raw29' && w.currentK() === d.variants.raw29.k) {
         const byE2 = {};
         for (let i = 0; i < n; i++) if (v.spe[i] > q) { const k = d.vectors.counts[i][e2]; byE2[k] = (byE2[k] ?? 0) + d.vectors.n[i] - d.vectors.anomalous[i]; }
         const [val, fp] = Object.entries(byE2).sort((a, b) => b[1] - a[1])[0];
@@ -210,8 +215,8 @@ export const LEVELS = [
       }
       const best = argmax(n, (i) => (v.spe[i] > q ? d.vectors.anomalous[i] : -1));
       return [{ anchor: top(w, best), color: '#ffc247', offset: V(-17, 8, 6),
-        title: `${w.variant === 'raw28' ? 'Sin E2' : '29 columnas, k = 5'}: ${fmt(s.tp)} / ${fmt(s.fp)}`,
-        body: `detectadas / falsas alarmas; el artículo: ${fmt(d.paper.raw[0])} / ${fmt(d.paper.raw[1])}. ${w.variant === 'raw28' ? `La regla del 95 % da entonces k = ${v.k}.` : 'El detector de conteos es inestable respecto de k.'}` }];
+        title: `${w.variant === 'raw28' ? 'Sin E2' : '29 columnas'}, k = ${v.k}: ${fmt(s.tp)} / ${fmt(s.fp)}`,
+        body: `detectadas / falsas alarmas; el artículo: ${fmt(d.paper.raw[0])} / ${fmt(d.paper.raw[1])}. ${w.variant === 'raw28' && v.k === d.variants.raw28.k ? `La regla del 95 % da entonces k = ${v.k}.` : 'El detector de conteos es inestable respecto de k.'}` }];
     },
     body: (d) => `
       <p>Con <b>conteos crudos</b> el detector falla. El artículo dice usar <b>${d.paper.message_types_text} tipos de mensaje</b> y describe
