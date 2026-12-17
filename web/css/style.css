@@ -219,3 +219,6 @@ body.nohud #hud, body.nohud .frame { display: none; }
 body::after { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 3;
   background: repeating-linear-gradient(0deg, rgba(255, 255, 255, .012) 0 1px, transparent 1px 3px); mix-blend-mode: overlay; }
 .timeline .seg { clip-path: polygon(0 0, 100% 0, calc(100% - 4px) 100%, 0 100%); }
+
+.profiler { position: fixed; right: 1rem; top: 3.6rem; z-index: 9; margin: 0; padding: .5rem .7rem; font: 500 .72rem var(--mono);
+  color: #9fe9ff; background: rgba(0, 0, 0, .7); border: 1px solid var(--line); pointer-events: none; }

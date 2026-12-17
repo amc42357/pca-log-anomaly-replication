@@ -9,7 +9,8 @@ import { N8AOPostPass } from 'n8ao';
 import { time } from './shaders.js';
 import { faceCamera } from './labels.js';
 import { Callouts, scoreboard } from './callouts.js';
-import { PORTAL, World } from './world.js';
+import { Profiler } from './profiler.js';
+import { NO_REFLECT, PORTAL, World } from './world.js';
 import { LEVELS, detection, metricsFromCounts } from './levels.js';
 
 const $ = (id) => document.getElementById(id);
@@ -43,7 +44,8 @@ const dof = new DepthOfFieldEffect(camera, { worldFocusDistance: 20, worldFocusR
 const dofPass = new EffectPass(camera, dof);
 dofPass.enabled = false;
 composer.addPass(dofPass);
-const bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 0.32, luminanceSmoothing: 0.25, intensity: 1.25, radius: 0.72 });
+// 6 mip levels instead of 8: measured ~0.8 ms less per frame at 2160 × 1350 with a glow that is still wide.
+const bloom = new BloomEffect({ mipmapBlur: true, levels: 6, luminanceThreshold: 0.32, luminanceSmoothing: 0.25, intensity: 1.35, radius: 0.75 });
 const noise = new NoiseEffect({ premultiply: true });
 noise.blendMode.opacity.value = 0.22;
 composer.addPass(new EffectPass(camera, bloom, new VignetteEffect({ offset: 0.3, darkness: 0.62 }), noise,
@@ -53,6 +55,8 @@ composer.addPass(new EffectPass(camera, chroma));
 composer.addPass(new EffectPass(camera, new SMAAEffect({ preset: SMAAPreset.HIGH })));
 
 const world = new World(scene, data, renderer);
+camera.layers.enable(NO_REFLECT);
+world.mirror.getReflectionCamera(camera).layers.set(0);   // particles, beams and text stay out of the reflection
 const callouts = new Callouts(scene);
 let board = null;
 const controls = new OrbitControls(camera, canvas);
@@ -60,7 +64,7 @@ controls.enabled = false;
 controls.enableDamping = true;
 
 // Adaptive resolution: frame times decide the pixel ratio. Throttled frames (hidden tab) are ignored.
-const quality = { ratio: Math.min(window.devicePixelRatio, 1.5), max: Math.min(window.devicePixelRatio, 2), min: 0.6, samples: [] };
+const quality = { ratio: Math.min(window.devicePixelRatio, 1.5), max: Math.min(window.devicePixelRatio, 2), min: 0.6, samples: [], ao: true };
 function applyQuality() {
   renderer.setPixelRatio(quality.ratio);
   resize();
@@ -72,7 +76,7 @@ function trackFrame(dt) {
   const avg = quality.samples.reduce((a, b) => a + b, 0) / quality.samples.length;
   quality.samples.length = 0;
   quality.fps = 1 / avg;
-  if (avg > 1 / 45 && quality.ratio <= quality.min && ao.enabled) { ao.enabled = false; }   // last resort: drop AO
+  if (avg > 1 / 45 && quality.ratio <= quality.min && quality.ao) { quality.ao = false; }   // last resort: drop AO
   else if (avg > 1 / 45 && quality.ratio > quality.min) { quality.ratio = Math.max(quality.min, quality.ratio - 0.25); applyQuality(); }
   else if (avg < 1 / 58 && quality.ratio < quality.max) { quality.ratio = Math.min(quality.max, quality.ratio + 0.25); applyQuality(); }
 }
@@ -99,15 +103,17 @@ function flyTo(pos, look, { instant = false, dur } = {}) {
   if (rig.t === 1) { camera.position.copy(pos); target.copy(look); }
 }
 
+const UP = new THREE.Vector3(0, 1, 0), tmpOff = new THREE.Vector3(), tmpAhead = new THREE.Vector3();
+let lastFov = 0;
 function updateRig(dt) {
   let warp = 0;
   if (controls.enabled) { controls.update(); }
   else if (rig.t < 1) {
     rig.t = Math.min(1, rig.t + dt / rig.dur);
     const k = rig.t < 0.5 ? 2 * rig.t * rig.t : 1 - Math.pow(-2 * rig.t + 2, 2) / 2;
-    camera.position.copy(rig.curve.getPoint(k));
+    rig.curve.getPoint(k, camera.position);
     if (rig.crossing) {   // look ahead along the path while diving
-      const ahead = rig.curve.getPoint(Math.min(1, k + 0.08));
+      const ahead = rig.curve.getPoint(Math.min(1, k + 0.08), tmpAhead);
       target.lerpVectors(ahead, rig.toTarget, Math.max(0, (k - 0.62) / 0.38));
       warp = Math.sin(Math.PI * k);
     } else {
@@ -117,8 +123,8 @@ function updateRig(dt) {
   } else {
     rig.sway += dt;   // slow drift so the scene never looks frozen
     const end = rig.curve ? rig.curve.points.at(-1) : camera.position;
-    const off = end.clone().sub(rig.toTarget);
-    off.applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.sin(rig.sway * 0.12) * (reducedMotion ? 0 : 0.12));
+    const off = tmpOff.copy(end).sub(rig.toTarget);
+    off.applyAxisAngle(UP, Math.sin(rig.sway * 0.12) * (reducedMotion ? 0 : 0.12));
     camera.position.copy(rig.toTarget).add(off);
     target.copy(rig.toTarget);
     camera.lookAt(target);
@@ -128,9 +134,13 @@ function updateRig(dt) {
   const there = inGalaxy(camera.position);
   world.galaxy.visible = there || diving || controls.enabled;
   world.room.visible = !there || diving || controls.enabled;
+  // Ambient occlusion only where it shows: the room has contact between surfaces; floating spheres barely do
+  // (measured ~1 ms per frame saved in the galaxy).
+  ao.enabled = quality.ao && world.room.visible;
   // Portal dive: field-of-view kick, chromatic aberration and warp streaks.
   camera.fov = 50 + 26 * warp;
-  camera.updateProjectionMatrix();
+  if (camera.fov !== lastFov) { lastFov = camera.fov; camera.updateProjectionMatrix(); }   // only when it changes
+  world.mirrorEveryFrame = rig.t < 1 || controls.enabled;
   const ab = 0.0006 + 0.012 * warp;
   chroma.offset.set(ab, ab);
   world.warpMat.uniforms.uOpacity.value = warp;
@@ -154,6 +164,7 @@ window.addEventListener('resize', resize);
 
 // ------------------------------------------------------------------ animated numbers
 function tweenNumber(el, to, { decimals = 0, ms = 900 } = {}) {
+  cancelAnimationFrame(el._raf);   // a new target replaces the running tween instead of racing it
   const from = +(el.dataset.v ?? 0);
   el.dataset.v = to;
   const t0 = performance.now();
@@ -161,9 +172,9 @@ function tweenNumber(el, to, { decimals = 0, ms = 900 } = {}) {
     const k = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - k, 3);
     const v = from + (to - from) * e;
     el.textContent = decimals ? v.toFixed(decimals) : fmt(v);
-    if (k < 1) requestAnimationFrame(step);
+    if (k < 1) el._raf = requestAnimationFrame(step);
   };
-  requestAnimationFrame(step);
+  el._raf = requestAnimationFrame(step);
 }
 function animateCounters(root = document) {
   root.querySelectorAll('[data-count]').forEach((el) => tweenNumber(el, +el.dataset.count, { ms: 2200 }));
@@ -235,7 +246,13 @@ function wireExtra(name) {
     requestAnimationFrame(() => requestAnimationFrame(() => document.querySelectorAll('.fill').forEach((b) => { b.style.width = `${b.dataset.w}%`; })));
   }
   if (name === 'alpha' || name === 'mystery') refreshLive();
-  if (name === 'alpha') $('alpha').addEventListener('input', (e) => { world.setAlpha(+e.target.value); refreshLive(); });
+  if (name === 'alpha') {
+    let pending = null;   // coalesce slider events: at most one recount per animation frame
+    $('alpha').addEventListener('input', (e) => {
+      if (pending === null) requestAnimationFrame(() => { world.setAlpha(pending); refreshLive(); pending = null; });
+      pending = +e.target.value;
+    });
+  }
   if (name === 'mystery') document.querySelectorAll('.choices button').forEach((b) => b.addEventListener('click', () => chooseVariant(b.dataset.v)));
 }
 
@@ -356,10 +373,10 @@ function go(i) {
 // ------------------------------------------------------------------ hover, selection and focus
 const ray = new THREE.Raycaster();
 const mouse = new THREE.Vector2();
-let pointer = null, hoverFrame = 0, hovered = -1;
+let pointer = null, hoverFrame = 0, hovered = -1, pointerMoved = false;
 const galaxyActive = () => !!LEVELS[level]?.galaxy && rig.t >= 1;
 
-canvas.addEventListener('pointermove', (e) => { pointer = { x: e.clientX, y: e.clientY }; });
+canvas.addEventListener('pointermove', (e) => { pointer = { x: e.clientX, y: e.clientY }; pointerMoved = true; });
 canvas.addEventListener('pointerleave', () => { pointer = null; });
 
 function pickAt(x, y) {
@@ -370,10 +387,13 @@ function pickAt(x, y) {
 }
 
 function updateHover() {
-  if (++hoverFrame % 2 || !pointer || !galaxyActive()) {
-    if (!pointer || !galaxyActive()) { if (hovered !== -1) { hovered = -1; world.setHover(-1); $('tooltip').hidden = true; } }
+  if (!pointer || !galaxyActive()) {
+    if (hovered !== -1) { hovered = -1; world.setHover(-1); $('tooltip').hidden = true; }
     return;
   }
+  // Pick only when the pointer moved (or, slowly, while the camera drifts): no work while nothing changes.
+  if (!pointerMoved && ++hoverFrame % 12) return;
+  pointerMoved = false;
   const i = pickAt(pointer.x, pointer.y);
   if (i !== hovered) { hovered = i; world.setHover(i); }
   const tip = $('tooltip');
@@ -471,8 +491,25 @@ $('source').textContent = `datos: Loghub HDFS_v1 · cifras: ${data.generated_by}
 let started = false;
 const startLevel = +(new URLSearchParams(location.search).get('n') ?? 0);
 
+// Warm-up: compile every program (room, galaxy, post-processing, annotations, scoreboard) and upload every texture
+// while the start screen is showing, so no level stutters the first time it appears.
+async function warmUp() {
+  world.showAllForWarmUp(true);
+  const probe = scoreboard([{ name: '·', paper: 1, repl: 1, paperLabel: '1', replLabel: '1', match: true }]);
+  world.galaxy.add(probe);
+  callouts.set([{ anchor: new THREE.Vector3(0, 0, -60), title: '·', body: '·' }], 0);
+  callouts.update(1, camera);
+  dofPass.enabled = true;
+  try { await renderer.compileAsync(scene, camera); } catch { /* compileAsync is an optimisation, not a requirement */ }
+  composer.render(0.016);
+  dofPass.enabled = false;
+  callouts.clear();
+  world.galaxy.remove(probe);
+  world.showAllForWarmUp(false);
+}
+
 function begin() {
-  if (started) return;
+  if (started || !ready) return;
   started = true;
   $('start').classList.add('gone');
   document.documentElement.requestFullscreen?.().catch(() => {});
@@ -489,23 +526,31 @@ rig.toTarget.copy(target);
 rig.curve = new THREE.CatmullRomCurve3([camera.position.clone(), camera.position.clone()]);
 $('start-btn').addEventListener('click', begin);
 $('start').classList.add('ready');
-if (new URLSearchParams(location.search).has('n')) begin();   // deep link skips the start screen
+let ready = false;
+const btnLabel = $('start-btn').querySelector('span');
+btnLabel.textContent = 'Preparando la escena…';
+warmUp().finally(() => {
+  ready = true;
+  btnLabel.textContent = 'Iniciar presentación';
+  if (new URLSearchParams(location.search).has('n')) begin();   // deep link skips the start screen
+});
 
 const clock = new THREE.Clock();
+const prof = new Profiler(renderer, new URLSearchParams(location.search).has('profile'));
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.25);   // real time, so transitions end on schedule even at low frame rates
+  prof.frameStart();
   time.value += dt;
-  world.update(dt);
-  updateRig(dt);
-  updateHover();
+  prof.begin('world'); world.update(dt); prof.end('world');
+  prof.begin('rig'); updateRig(dt); prof.end('rig');
+  prof.begin('hover'); updateHover(); prof.end('hover');
   focus.scale += ((focus.on ? 3.2 : 0) - focus.scale) * Math.min(1, dt * 3);
   dof.bokehScale = focus.scale;
   if (!focus.on && focus.scale < 0.02) dofPass.enabled = false;
-  faceCamera(camera);
-  callouts.update(dt, camera);
-  board?.userData.update(dt, camera);
-  composer.render(dt);
+  prof.begin('labels'); faceCamera(camera); callouts.update(dt, camera); board?.userData.update(dt, camera); prof.end('labels');
+  prof.begin('render'); composer.render(dt); prof.end('render');
+  prof.frameEnd();
   trackFrame(dt);
 });
 
-window.__presentation = { go, world, data, camera, quality, renderer, composer, ao, dof, callouts };   // handy for debugging
+window.__presentation = { go, world, data, camera, quality, renderer, composer, ao, dof, callouts, prof };   // handy for debugging

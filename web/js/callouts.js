@@ -20,6 +20,8 @@ export class Callouts {
     this.scene = scene;
     this.items = [];
     this.clock = 0;
+    this._ndc = new THREE.Vector3();
+    this._tip = new THREE.Vector3();
   }
 
   clear() {
@@ -90,13 +92,13 @@ export class Callouts {
       const e = easeOut(k);
       // Panel position in screen space: a free column right of the anchor, one row per annotation, never off-screen
       // and never under the side panel. Then back to 3D at the anchor's depth.
-      const ndc = it.anchor.clone().project(camera);
+      const ndc = this._ndc.copy(it.anchor).project(camera);
       const rowY = it.slots === 1 ? 0.45 : 0.62 - it.slot * (1.2 / Math.max(it.slots - 1, 1)) * 0.75;
       const x = Math.min(Math.max(ndc.x + 0.16, -0.18), 0.38);
       it.end.set(x, rowY, ndc.z).unproject(camera);
       it.panel.position.copy(it.end);
       // the leader grows first, then the panel unfolds
-      const tip = it.anchor.clone().lerp(it.end, Math.min(1, e * 1.6));
+      const tip = this._tip.copy(it.anchor).lerp(it.end, Math.min(1, e * 1.6));
       const pos = it.line.geometry.attributes.position;
       pos.setXYZ(1, tip.x, tip.y, tip.z); pos.needsUpdate = true;
       const scale = camera.position.distanceTo(it.end) / 40;   // constant size on screen

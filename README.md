@@ -100,11 +100,22 @@ piden las II Jornadas (título, planteamiento, objetivo e hipótesis, metodolog�
   galaxia con las 589 huellas brotando del centro y una onda expansiva; en el nivel 7 la columna E2 sale disparada
   de la tira de 29 columnas; en el nivel 8, un marcador en 3D (gris: artículo, oro: réplica que coincide,
   magenta: réplica que no coincide).
-- **Rendimiento:** lo que se anima cada cuadro (lluvia de registros, LED, pulsos, portal, polvo, piso y techo) corre
-  en *shaders*; la CPU sólo recalcula posiciones durante una transición. Se dibuja sólo el lado del portal donde
-  está la cámara, la oclusión y el reflejo van a media resolución y, si el equipo no sostiene 45 fps, baja la
-  resolución y, como último recurso, se apaga la oclusión. Medido en un M4 Pro a 2160 × 1350: 11 ms por cuadro en la
-  sala y 7 ms en la galaxia.
+- **Rendimiento (medido, no supuesto).** Con `?profile` aparece un perfilador: CPU por sección, GPU del cuadro
+  (`EXT_disjoint_timer_query_webgl2`, si el navegador la ofrece) y *draw calls*. Lo que se hizo y lo que midió:
+  - *Draw calls* de la sala: 262 → 131. Lo estático va instanciado (luminarias, haces, tiras, placas) y los
+    letreros son un solo `BatchedText`; partículas, haces y textos quedan fuera del reflejo con una capa propia.
+  - Primer cuadro de la galaxia: 158.7 → 23.6 ms. Todos los programas y texturas se compilan y suben durante la
+    pantalla de inicio (`compileAsync`), así que el cruce del portal ya no da tirón.
+  - Reflejo del piso: cada cuadro sólo mientras la cámara viaja; en reposo, uno de cada dos (≈ 0.7 ms menos).
+  - Oclusión ambiental sólo en la sala (en la galaxia aportaba poco y costaba ≈ 1 ms); *bloom* con 6 niveles en vez
+    de 8 (≈ 0.8 ms menos).
+  - Lógica por cuadro sin crear objetos (cámara, anotaciones, selección, transiciones y colores escriben en
+    buffers y vectores reutilizados); la selección sólo se recalcula si se mueve el puntero; el deslizador agrupa sus
+    eventos en uno por cuadro; la proyección sólo se recalcula si cambia el campo de visión; la sala y la galaxia sólo
+    se animan cuando están en pantalla. La lógica cuesta 0.1–0.3 ms por cuadro; el resto es GPU.
+  - Si el equipo no sostiene 45 fps, baja la resolución y, como último recurso, se apaga la oclusión.
+  - Advertencia de medición: los tiempos de GPU varían ±15 % entre corridas idénticas en este equipo, así que las
+    comparaciones de tiempo se hicieron intercaladas en la misma sesión y con medianas.
 - **Regenerar los datos:** `python src/export_web.py` (o el paso `web` de `main.py`). Si existen los datos
   crudos, añade el texto de cada tipo de evento.
 - **Controles:** <kbd>Enter</kbd> inicia (pantalla completa), <kbd>→</kbd>/<kbd>espacio</kbd> avanza, <kbd>←</kbd> retrocede, <kbd>0</kbd>–<kbd>9</kbd> salta
