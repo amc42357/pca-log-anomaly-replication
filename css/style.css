@@ -27,7 +27,9 @@ canvas#scene { position: fixed; inset: 0; width: 100vw; height: 100vh; display: 
 kbd { font: 600 .78em var(--mono); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: .05rem .38rem; color: var(--cyan); background: rgba(56, 225, 255, .06); }
 .muted { color: var(--muted); }
 .bad { color: var(--magenta); }
-.grad { background: linear-gradient(92deg, var(--cyan), #9a8cff 55%, var(--magenta)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.grad { background: linear-gradient(92deg, #6ff0ff, #c4b8ff 55%, #ff9cf5); -webkit-background-clip: text; background-clip: text; color: transparent; }
+/* With background-clip:text, an inherited text-shadow is painted over the gradient and darkens it: use a filter. */
+.grad { text-shadow: none; filter: drop-shadow(0 2px 10px rgba(3, 6, 12, .9)); }
 .kicker { font: 600 clamp(.72rem, .9vw, .85rem) var(--mono); letter-spacing: .22em; text-transform: uppercase; color: var(--cyan); margin: 0; }
 
 /* viewport corner brackets */
@@ -218,7 +220,7 @@ body.nohud #hud, body.nohud .frame { display: none; }
   background: linear-gradient(225deg, var(--cyan) 0 2px, transparent 2px); pointer-events: none; }
 .inspector::after { background: linear-gradient(225deg, var(--gold) 0 2px, transparent 2px); }
 .panel h2, .chip { font-variant-numeric: tabular-nums; }
-.panel h2 { background: linear-gradient(92deg, #ffffff 30%, #9fe9ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.panel h2 { background: linear-gradient(92deg, #ffffff 30%, #b5f1ff); -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: none; }
 .stat { border-radius: 0; clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%); }
 .timeline .seg { clip-path: polygon(0 0, 100% 0, calc(100% - 4px) 100%, 0 100%); }
 
