@@ -82,13 +82,21 @@ piden las II Jornadas (título, planteamiento, objetivo e hipótesis, metodolog�
   (16 763/1 748 con TF-IDF + L2; 4 374/14 496, 10 173/1 793 y 10 360/1 796 con conteos crudos); si no
   coinciden, se detiene. El navegador sólo compara el SPE de cada vector con el umbral Q exportado.
 - **Abrir en local:** `python -m http.server 8766 --directory web` y visitar <http://localhost:8766>. No
-  necesita red: el código y Three.js r187 (MIT) van en un solo paquete minificado, `web/dist/app.js`
-  (642 KB, 167 KB comprimido).
+  necesita red: el código y sus bibliotecas van en un solo paquete minificado, `web/dist/app.js` (1.1 MB,
+  400 KB comprimido), y las tipografías en `web/fonts/`.
+- **Bibliotecas:** Three.js r187 (MIT) para la escena; pmndrs/postprocessing 6.39 (Zlib) para la cadena
+  cinematográfica (*bloom* con mipmaps, profundidad de campo al enfocar una esfera, viñeta, grano, ACES, SMAA y
+  aberración cromática al cruzar el portal); N8AO 2.1 (ISC) para la oclusión ambiental; troika-three-text 0.54
+  (MIT) para el texto 3D nítido; Inter y JetBrains Mono (OFL 1.1). Materiales físicos (PBR) con iluminación
+  de entorno, piso técnico con reflejos y texturas procedurales (gabinetes 42U con puertas perforadas,
+  servidores con bahías y etiquetas, losetas perforadas): ninguna imagen que descargar.
 - **Modificar el código:** las fuentes están en `web/js/`; tras editarlas, `cd web && npm install && npm run build`
   regenera `web/dist/app.js` (`npm run dev` lo recompila al guardar).
-- **Rendimiento:** lo que se anima cada cuadro (lluvia de registros, LED, pulsos, portal, piso y techo) corre en
-  *shaders*; la CPU sólo recalcula posiciones durante una transición. Se dibuja sólo el lado del portal donde está
-  la cámara, el *bloom* va a media resolución y la resolución se ajusta sola si el equipo no sostiene 45 fps.
+- **Rendimiento:** lo que se anima cada cuadro (lluvia de registros, LED, pulsos, portal, polvo, piso y techo) corre
+  en *shaders*; la CPU sólo recalcula posiciones durante una transición. Se dibuja sólo el lado del portal donde
+  está la cámara, la oclusión y el reflejo van a media resolución y, si el equipo no sostiene 45 fps, baja la
+  resolución y, como último recurso, se apaga la oclusión. Medido en un M4 Pro a 2160 × 1350: 12 ms por cuadro en la
+  sala y 10 ms en la galaxia.
 - **Regenerar los datos:** `python src/export_web.py` (o el paso `web` de `main.py`). Si existen los datos
   crudos, añade el texto de cada tipo de evento.
 - **Controles:** <kbd>Enter</kbd> inicia (pantalla completa), <kbd>→</kbd>/<kbd>espacio</kbd> avanza, <kbd>←</kbd> retrocede, <kbd>0</kbd>–<kbd>9</kbd> salta

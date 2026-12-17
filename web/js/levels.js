@@ -39,7 +39,7 @@ export const LEVELS = [
     short: 'Problema',
     section: 'Planteamiento',
     title: 'Millones de líneas, un fallo escondido',
-    camera: { pos: v(3, 5.5, 21), target: v(9.9, 3.6, 11.2) },
+    camera: { pos: v(1.2, 3.3, 15.2), target: v(9.2, 2.8, 13.2) },
     room: { rain: 1, alarm: true },
     body: (d) => `
       <p>Un sistema distribuido escribe millones de líneas de registro. Cuando algo falla, la evidencia está ahí,

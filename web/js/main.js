@@ -1,12 +1,13 @@
 // Entry point: renderer, adaptive quality, camera rig, HUD, picking and level navigation.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { CinematicShader, time } from './shaders.js';
+import {
+  BloomEffect, ChromaticAberrationEffect, DepthOfFieldEffect, EffectComposer, EffectPass, NoiseEffect, RenderPass,
+  SMAAEffect, SMAAPreset, ToneMappingEffect, ToneMappingMode, VignetteEffect,
+} from 'postprocessing';
+import { N8AOPostPass } from 'n8ao';
+import { time } from './shaders.js';
+import { faceCamera } from './labels.js';
 import { PORTAL, World } from './world.js';
 import { LEVELS, detection, metricsFromCounts } from './levels.js';
 
@@ -20,25 +21,37 @@ data._tfidf = detection(data, 'tfidf_l2', PAPER_ALPHA_INDEX);
 
 // ------------------------------------------------------------------ renderer and post-processing
 const canvas = $('scene');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, depth: false });
+renderer.toneMapping = THREE.NoToneMapping;   // tone mapping runs in the effect chain
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#03060c');
 scene.fog = new THREE.FogExp2('#03060c', 0.0095);
 
-const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 1200);
-const target4x = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });   // MSAA through the composer
-const composer = new EffectComposer(renderer, target4x);
-composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 1.0, 0.6, 0.28);
-composer.addPass(bloom);
-const cinematic = new ShaderPass(CinematicShader);
-composer.addPass(cinematic);
-composer.addPass(new OutputPass());
+const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 1600);
 
-const world = new World(scene, data);
+// Cinematic chain (pmndrs/postprocessing): ambient occlusion -> depth of field (only while focusing a
+// sphere) -> mipmap bloom, vignette, film grain and ACES filmic tone mapping -> chromatic aberration -> SMAA.
+const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType });
+composer.addPass(new RenderPass(scene, camera));
+const ao = new N8AOPostPass(scene, camera, 1, 1);
+Object.assign(ao.configuration, { aoRadius: 1.6, distanceFalloff: 1, intensity: 2.4, halfRes: true, gammaCorrection: false });
+ao.setQualityMode('Medium');
+composer.addPass(ao);
+const dof = new DepthOfFieldEffect(camera, { worldFocusDistance: 20, worldFocusRange: 10, bokehScale: 0, resolutionScale: 0.5 });
+const dofPass = new EffectPass(camera, dof);
+dofPass.enabled = false;
+composer.addPass(dofPass);
+const bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 0.32, luminanceSmoothing: 0.25, intensity: 1.25, radius: 0.72 });
+const noise = new NoiseEffect({ premultiply: true });
+noise.blendMode.opacity.value = 0.22;
+composer.addPass(new EffectPass(camera, bloom, new VignetteEffect({ offset: 0.3, darkness: 0.62 }), noise,
+  new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC })));
+const chroma = new ChromaticAberrationEffect({ offset: new THREE.Vector2(0.0006, 0.0006), radialModulation: true, modulationOffset: 0.25 });
+composer.addPass(new EffectPass(camera, chroma));
+composer.addPass(new EffectPass(camera, new SMAAEffect({ preset: SMAAPreset.HIGH })));
+
+const world = new World(scene, data, renderer);
 const controls = new OrbitControls(camera, canvas);
 controls.enabled = false;
 controls.enableDamping = true;
@@ -47,7 +60,6 @@ controls.enableDamping = true;
 const quality = { ratio: Math.min(window.devicePixelRatio, 1.5), max: Math.min(window.devicePixelRatio, 2), min: 0.6, samples: [] };
 function applyQuality() {
   renderer.setPixelRatio(quality.ratio);
-  composer.setPixelRatio(quality.ratio);
   resize();
 }
 function trackFrame(dt) {
@@ -57,7 +69,8 @@ function trackFrame(dt) {
   const avg = quality.samples.reduce((a, b) => a + b, 0) / quality.samples.length;
   quality.samples.length = 0;
   quality.fps = 1 / avg;
-  if (avg > 1 / 45 && quality.ratio > quality.min) { quality.ratio = Math.max(quality.min, quality.ratio - 0.25); applyQuality(); }
+  if (avg > 1 / 45 && quality.ratio <= quality.min && ao.enabled) { ao.enabled = false; }   // last resort: drop AO
+  else if (avg > 1 / 45 && quality.ratio > quality.min) { quality.ratio = Math.max(quality.min, quality.ratio - 0.25); applyQuality(); }
   else if (avg < 1 / 58 && quality.ratio < quality.max) { quality.ratio = Math.min(quality.max, quality.ratio + 0.25); applyQuality(); }
 }
 
@@ -115,7 +128,8 @@ function updateRig(dt) {
   // Portal dive: field-of-view kick, chromatic aberration and warp streaks.
   camera.fov = 50 + 26 * warp;
   camera.updateProjectionMatrix();
-  cinematic.uniforms.uAberration.value = 0.0012 + 0.014 * warp;
+  const ab = 0.0006 + 0.012 * warp;
+  chroma.offset.set(ab, ab);
   world.warpMat.uniforms.uOpacity.value = warp;
   world.portalMat.uniforms.uBoost.value = warp;
 }
@@ -124,8 +138,8 @@ function updateRig(dt) {
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
   renderer.setSize(w, h, false);
-  composer.setSize(w, h);
-  bloom.setSize(w / 2, h / 2);   // bloom at half resolution: same look, a quarter of the pixels
+  composer.setSize(w, h, false);
+  world.setResolution(w * quality.ratio, h * quality.ratio);
   camera.aspect = w / h;
   const panelVisible = !$('panel').classList.contains('hidden') && !document.body.classList.contains('nohud');
   const shift = panelVisible && w > 900 ? Math.min(0.42 * w, 470) * 0.5 : 0;
@@ -360,7 +374,11 @@ function inspectorHtml(i) {
     <p class="note">Esc o clic en el vacío para volver.</p>`;
 }
 
+const focus = { on: false, scale: 0 };
 function select(i) {
+  focus.on = true;
+  dofPass.enabled = true;
+  dof.target = world.positionOf(i);
   world.setSelected(i);
   world.sphereMat.uniforms.uDim.value = 1;
   $('inspector').innerHTML = inspectorHtml(i);
@@ -374,6 +392,7 @@ function select(i) {
 
 function deselect(fly = true) {
   if (world.selected < 0) return;
+  focus.on = false;
   world.setSelected(-1);
   world.sphereMat.uniforms.uDim.value = 0;
   $('inspector').hidden = true;
@@ -443,8 +462,12 @@ renderer.setAnimationLoop(() => {
   world.update(dt);
   updateRig(dt);
   updateHover();
-  composer.render();
+  focus.scale += ((focus.on ? 3.2 : 0) - focus.scale) * Math.min(1, dt * 3);
+  dof.bokehScale = focus.scale;
+  if (!focus.on && focus.scale < 0.02) dofPass.enabled = false;
+  faceCamera(camera);
+  composer.render(dt);
   trackFrame(dt);
 });
 
-window.__presentation = { go, world, data, camera, quality, renderer, composer };   // handy for debugging
+window.__presentation = { go, world, data, camera, quality, renderer, composer, ao, dof };   // handy for debugging

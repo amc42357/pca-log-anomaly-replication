@@ -4,54 +4,132 @@ import * as THREE from 'three';
 
 export const time = { value: 0 };
 
+/** smoothstep with either edge order: GLSL leaves smoothstep(a, b, x) undefined when a >= b. */
+const SSTEP = 'float sstep(float a, float b, float x) { return a < b ? smoothstep(a, b, x) : 1.0 - smoothstep(b, a, x); }';
+
+
 /** Shares the global clock with a material whose uniforms were cloned by UniformsUtils.merge. */
 const withTime = (m) => { m.uniforms.uTime = time; return m; };
 
 const FOG_V = '#include <fog_pars_vertex>';
 const FOG_F = '#include <fog_pars_fragment>';
 
-/** Holographic spheres: fresnel rim, pulsing alarms and a highlighted selection. */
+/** Glass-like PBR spheres (MeshPhysicalMaterial) with an emissive fresnel rim, pulsing alarms and focus.
+ *  The physical model gives real reflections of the environment; the patch adds the data-driven glow. */
 export function sphereMaterial() {
-  return withTime(new THREE.ShaderMaterial({
-    fog: true,
-    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
-      uHover: { value: -1 }, uSelected: { value: -1 }, uDim: { value: 0 },
-    }]),
+  const mat = new THREE.MeshPhysicalMaterial({
+    color: '#ffffff', metalness: 0.05, roughness: 0.14, clearcoat: 1, clearcoatRoughness: 0.06,
+    iridescence: 0.4, iridescenceIOR: 1.35, envMapIntensity: 1.3,
+  });
+  const uniforms = { uTime: time, uHover: { value: -1 }, uSelected: { value: -1 }, uDim: { value: 0 } };
+  mat.uniforms = uniforms;   // same handle as the ShaderMaterials, so main.js can drive it the same way
+  mat.customProgramCacheKey = () => 'holo-sphere';
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, uniforms);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>
+        attribute float aFlag; uniform float uTime, uHover, uSelected;
+        varying float vFlag; varying float vFocus; varying float vId;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vId = float(gl_InstanceID); vFlag = aFlag;
+        vFocus = (abs(vId - uSelected) < 0.5 ? 1.0 : 0.0) + (abs(vId - uHover) < 0.5 ? 0.6 : 0.0);
+        float pulse = aFlag > 0.5 ? 1.0 + 0.2 * sin(uTime * 5.0 + vId * 1.7) : 1.0;
+        transformed *= pulse * (1.0 + 0.35 * min(vFocus, 1.0));`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        uniform float uTime, uSelected, uDim; varying float vFlag; varying float vFocus; varying float vId;`)
+      .replace('#include <aomap_fragment>', `#include <aomap_fragment>
+        float rimF = pow(1.0 - saturate(dot(normal, geometryViewDir)), 2.4);
+        float beat = 1.0 + vFlag * 0.45 * (0.5 + 0.5 * sin(uTime * 5.0 + vId));
+        totalEmissiveRadiance += vColor.rgb * (0.2 + rimF * 1.6) * beat + vec3(rimF * vFocus * 1.3);
+        float dimF = (uSelected >= 0.0 && vFocus < 0.5) ? 1.0 - 0.82 * uDim : 1.0;
+        reflectedLight.directDiffuse *= dimF; reflectedLight.indirectDiffuse *= dimF;
+        reflectedLight.directSpecular *= dimF; reflectedLight.indirectSpecular *= dimF; totalEmissiveRadiance *= dimF;`);
+  };
+  return mat;
+}
+
+/** Procedural nebula on the inside of a sphere around the galaxy (fbm noise, two colour clouds). */
+export function nebulaMaterial() {
+  return new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false,
+    uniforms: { uTime: time },
+    vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader: /* glsl */`${SSTEP}
+
+      uniform float uTime; varying vec3 vDir;
+      float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+      float noise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(mix(hash(i), hash(i + vec3(1,0,0)), f.x), mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
+                   mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x), mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z); }
+      float fbm(vec3 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { v += a * noise(p); p *= 2.03; a *= 0.5; } return v; }
+      void main() {
+        vec3 d = normalize(vDir);
+        float n1 = fbm(d * 2.4 + vec3(0.0, uTime * 0.004, 0.0));
+        float n2 = fbm(d * 4.8 + vec3(7.3, 1.1, uTime * 0.006));
+        float band = sstep(0.55, 0.0, abs(d.y + 0.15 * sin(d.x * 3.0)));
+        vec3 col = vec3(0.01, 0.015, 0.035);
+        col += vec3(0.05, 0.22, 0.42) * pow(n1, 2.6) * (0.6 + band);
+        col += vec3(0.42, 0.08, 0.38) * pow(n2, 3.4) * band * 0.9;
+        gl_FragColor = vec4(col, 1.0);
+      }`,
+  });
+}
+
+/** Stars with per-star size, colour temperature and twinkle. */
+export function starMaterial() {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending,
+    uniforms: { uTime: time },
     vertexShader: /* glsl */`
-      #include <common>
-      ${FOG_V}
-      attribute float aFlag;
-      uniform float uTime, uHover, uSelected, uDim;
-      varying vec3 vN; varying vec3 vV; varying vec3 vC; varying float vFlag; varying float vFocus;
+      attribute vec2 aStar;   // x: size, y: temperature / phase
+      uniform float uTime; varying vec3 vC; varying float vA;
       void main() {
-        float id = float(gl_InstanceID);
-        float pulse = aFlag > 0.5 ? 1.0 + 0.22 * sin(uTime * 5.0 + id * 1.7) : 1.0;
-        float focus = (abs(id - uSelected) < 0.5 ? 1.0 : 0.0) + (abs(id - uHover) < 0.5 ? 0.6 : 0.0);
-        vec3 p = position * pulse * (1.0 + 0.35 * min(focus, 1.0));
-        vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(p, 1.0);
-        vN = normalize(normalMatrix * mat3(instanceMatrix) * normal);
-        vV = normalize(-mvPosition.xyz);
-        vC = instanceColor; vFlag = aFlag; vFocus = focus;
-        gl_Position = projectionMatrix * mvPosition;
-        #include <fog_vertex>
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        gl_PointSize = aStar.x * (0.85 + 0.15 * sin(uTime * (1.0 + aStar.y * 3.0) + aStar.y * 40.0));
+        vC = mix(vec3(1.0, 0.75, 0.55), vec3(0.65, 0.8, 1.0), aStar.y);
+        vA = 0.6 + 0.4 * aStar.y;
+        gl_Position = projectionMatrix * mv;
       }`,
-    fragmentShader: /* glsl */`
-      #include <common>
-      ${FOG_F}
-      uniform float uTime, uDim, uSelected;
-      varying vec3 vN; varying vec3 vV; varying vec3 vC; varying float vFlag; varying float vFocus;
+    fragmentShader: /* glsl */`${SSTEP}
+
+      varying vec3 vC; varying float vA;
+      void main() { vec2 c = gl_PointCoord - 0.5; float d = length(c);
+        float core = sstep(0.5, 0.0, d); float glow = exp(-d * 9.0);
+        gl_FragColor = vec4(vC * (core * 0.6 + glow), (core + glow) * vA); }`,
+  });
+}
+
+/** Soft volumetric beam under a ceiling light: additive vertical gradient with soft edges. */
+export function beamMaterial() {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
+    uniforms: { uOpacity: { value: 0.07 } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader: /* glsl */`${SSTEP}
+
+      uniform float uOpacity; varying vec2 vUv;
+      void main() { float edge = sstep(0.0, 0.35, vUv.x) * sstep(1.0, 0.65, vUv.x);
+        float a = pow(vUv.y, 1.6) * edge * uOpacity; gl_FragColor = vec4(vec3(0.75, 0.9, 1.0) * a, a); }`,
+  });
+}
+
+/** Dust motes drifting slowly in the light. */
+export function dustMaterial() {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { uTime: time },
+    vertexShader: /* glsl */`
+      attribute float aPhase; uniform float uTime;
       void main() {
-        float ndv = clamp(dot(normalize(vN), vV), 0.0, 1.0);
-        float rim = pow(1.0 - ndv, 2.2);
-        float core = pow(ndv, 3.0);
-        vec3 col = vC * (0.28 + 0.55 * core) + vC * rim * 1.6 + vec3(1.0) * rim * 0.25;
-        col *= 1.0 + vFlag * 0.35 * (0.5 + 0.5 * sin(uTime * 5.0));
-        col += vec3(1.0) * rim * vFocus * 1.4;
-        float dim = (uSelected >= 0.0 && vFocus < 0.5) ? 1.0 - 0.8 * uDim : 1.0;
-        gl_FragColor = vec4(col * dim, 1.0);
-        #include <fog_fragment>
+        vec3 p = position + vec3(sin(uTime * 0.13 + aPhase) * 0.8, mod(uTime * 0.12 + aPhase * 3.0, 6.0) - 3.0, cos(uTime * 0.11 + aPhase) * 0.8);
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        gl_PointSize = clamp(40.0 / -mv.z, 1.0, 4.0);
+        gl_Position = projectionMatrix * mv;
       }`,
-  }));
+    fragmentShader: `${SSTEP}
+void main(){ float d = length(gl_PointCoord - 0.5); float a = sstep(0.5, 0.0, d) * 0.35; gl_FragColor = vec4(vec3(0.85, 0.93, 1.0) * a, a); }`,
+  });
 }
 
 /** Falling log lines: vertical streaks that loop in the shader. */
@@ -59,7 +137,8 @@ export function rainMaterial() {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     uniforms: { uOpacity: { value: 0.25 }, uTime: time, uScale: { value: 1 } },
-    vertexShader: /* glsl */`
+    vertexShader: /* glsl */`${SSTEP}
+
       attribute float aSpeed;
       uniform float uTime, uScale;
       varying float vA;
@@ -68,15 +147,16 @@ export function rainMaterial() {
         p.y = mod(position.y - uTime * aSpeed, 45.0);
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_PointSize = clamp(220.0 * uScale / -mv.z, 1.0, 26.0);
-        vA = smoothstep(0.0, 6.0, p.y) * smoothstep(45.0, 36.0, p.y);
+        vA = sstep(0.0, 6.0, p.y) * sstep(45.0, 36.0, p.y);
         gl_Position = projectionMatrix * mv;
       }`,
-    fragmentShader: /* glsl */`
+    fragmentShader: /* glsl */`${SSTEP}
+
       uniform float uOpacity;
       varying float vA;
       void main() {
         vec2 c = gl_PointCoord - 0.5;
-        float streak = smoothstep(0.08, 0.0, abs(c.x)) * smoothstep(0.5, -0.5, c.y);
+        float streak = sstep(0.08, 0.0, abs(c.x)) * sstep(0.5, -0.5, c.y);
         gl_FragColor = vec4(vec3(0.5, 0.92, 1.0) * streak, streak * uOpacity * vA);
       }`,
   });
@@ -120,7 +200,8 @@ export function portalMaterial() {
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     uniforms: { uTime: time, uBoost: { value: 0 } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-    fragmentShader: /* glsl */`
+    fragmentShader: /* glsl */`${SSTEP}
+
       uniform float uTime, uBoost;
       varying vec2 vUv;
       void main() {
@@ -128,7 +209,7 @@ export function portalMaterial() {
         float r = length(p), a = atan(p.y, p.x);
         float swirl = sin(a * 6.0 + r * 14.0 - uTime * (2.0 + 6.0 * uBoost)) * 0.5 + 0.5;
         float rings = sin(r * 40.0 - uTime * (4.0 + 10.0 * uBoost)) * 0.5 + 0.5;
-        float m = smoothstep(1.0, 0.2, r) * (0.35 * swirl + 0.25 * rings) + smoothstep(0.35, 0.0, r) * (0.6 + uBoost);
+        float m = sstep(1.0, 0.2, r) * (0.35 * swirl + 0.25 * rings) + sstep(0.35, 0.0, r) * (0.6 + uBoost);
         vec3 col = mix(vec3(0.13, 0.75, 1.0), vec3(1.0, 0.36, 0.94), swirl * r);
         gl_FragColor = vec4(col * m, m * (0.55 + 0.45 * uBoost));
       }`,
@@ -142,7 +223,8 @@ export function gridMaterial(color, { scan = 0.0, density = 26.0, opacity = 0.9,
     uniforms: { uTime: time, uColor: { value: new THREE.Color(color) }, uScan: { value: scan },
       uDensity: { value: density }, uOpacity: { value: opacity }, uFill: { value: fill } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-    fragmentShader: /* glsl */`
+    fragmentShader: /* glsl */`${SSTEP}
+
       uniform float uTime, uScan, uDensity, uOpacity, uFill; uniform vec3 uColor;
       varying vec2 vUv;
       void main() {
@@ -150,9 +232,9 @@ export function gridMaterial(color, { scan = 0.0, density = 26.0, opacity = 0.9,
         float line = 1.0 - min(min(g.x, g.y), 1.0);
         vec2 c = vUv - 0.5;
         float r = length(c);
-        float fade = smoothstep(0.72, 0.25, r);
-        float edge = smoothstep(0.495, 0.5, max(abs(c.x), abs(c.y)));
-        float wave = uScan * smoothstep(0.02, 0.0, abs(r - fract(uTime * 0.18) * 0.75));
+        float fade = sstep(0.72, 0.25, r);
+        float edge = sstep(0.495, 0.5, max(abs(c.x), abs(c.y)));
+        float wave = uScan * sstep(0.02, 0.0, abs(r - fract(uTime * 0.18) * 0.75));
         float a = (line * 0.55 + uFill + wave * 1.4) * fade + edge * 0.9;
         gl_FragColor = vec4(uColor * a, a * uOpacity);
       }`,
@@ -164,13 +246,14 @@ export function packetMaterial() {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     uniforms: { uTime: time },
-    vertexShader: /* glsl */`
+    vertexShader: /* glsl */`${SSTEP}
+
       attribute vec2 aLane;   // x: lane offset, y: phase
       uniform float uTime;
       varying float vA;
       void main() {
         float z = 30.0 - mod(aLane.y * 72.0 + uTime * 9.0, 72.0);
-        vA = smoothstep(30.0, 24.0, z) * smoothstep(-42.0, -36.0, z);
+        vA = sstep(30.0, 24.0, z) * sstep(-42.0, -36.0, z);
         vec3 p = position + vec3(aLane.x, 0.06, z);
         gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
       }`,
@@ -190,30 +273,13 @@ export function warpMaterial() {
         gl_PointSize = clamp(300.0 / -mv.z, 1.0, 18.0);
         gl_Position = projectionMatrix * mv;
       }`,
-    fragmentShader: /* glsl */`
+    fragmentShader: /* glsl */`${SSTEP}
+
       uniform float uOpacity;
       void main() {
         vec2 c = gl_PointCoord - 0.5;
-        float s = smoothstep(0.5, 0.0, length(c));
+        float s = sstep(0.5, 0.0, length(c));
         gl_FragColor = vec4(vec3(0.6, 0.85, 1.0) * s, s * uOpacity);
       }`,
   });
 }
-
-/** Final cinematic pass: vignette, chromatic aberration (stronger while crossing) and fine grain. */
-export const CinematicShader = {
-  uniforms: { tDiffuse: { value: null }, uTime: time, uAberration: { value: 0.0015 }, uVignette: { value: 1.1 } },
-  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-  fragmentShader: /* glsl */`
-    uniform sampler2D tDiffuse; uniform float uTime, uAberration, uVignette;
-    varying vec2 vUv;
-    float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233)) + uTime) * 43758.5453); }
-    void main() {
-      vec2 d = vUv - 0.5;
-      vec2 off = d * uAberration * (1.0 + 4.0 * dot(d, d));
-      vec3 col = vec3(texture2D(tDiffuse, vUv + off).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - off).b);
-      col *= 1.0 - uVignette * dot(d, d);
-      col += (hash(vUv * 731.0) - 0.5) * 0.018;
-      gl_FragColor = vec4(col, 1.0);
-    }`,
-};

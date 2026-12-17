@@ -8,7 +8,7 @@ cualquier réplica posterior sean verificables. No representa una postura oficia
 
 ## Código — MIT
 
-`src/`, `notebooks/`, `main.py` y `web/` (`web/dist/app.js` incluye three.js r187, de sus autores, también MIT; su aviso va al final del archivo): licencia MIT (texto completo en [`LICENSE`](LICENSE)).
+`src/`, `notebooks/`, `main.py` y `web/` (`web/dist/app.js` incluye three.js r187 y troika-three-text, MIT; pmndrs/postprocessing, Zlib, y N8AO, ISC, de sus autores, con sus avisos al final del archivo; las tipografías de `web/fonts/` son OFL 1.1, con su licencia en la misma carpeta): licencia MIT (texto completo en [`LICENSE`](LICENSE)).
 
 ## Texto, figuras y resultados — CC BY 4.0
 
