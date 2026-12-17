@@ -536,7 +536,7 @@ export class World {
       tip.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
       const t = label(`CP${k + 1} · ${pct(k)} %`, { color: col, size: 1.5 });
       t.position.copy(dir).multiplyScalar(L + 3).add(new THREE.Vector3(0, 2.2, 0));
-      const sub = label(AXIS_MEANING[k], { color: '#c9d7ea', size: 0.95 });
+      const sub = label(AXIS_MEANING[k], { color: '#e4ecf7', size: 1.0 });
       sub.position.copy(dir).multiplyScalar(L + 3).add(new THREE.Vector3(0, 0.6, 0));
       this.axes.add(shaft, tip, t, sub);
     });
@@ -594,7 +594,7 @@ export class World {
       this.strip.add(slab, t);
       if (isE2) { this.e2Slab = slab; this.e2Label = t; }
     });
-    const stripTitle = label('las 29 columnas de conteos que usa el detector', { color: '#8ea3bf', size: 0.8 });
+    const stripTitle = label('las 29 columnas de conteos que usa el detector', { color: '#dde7f3', size: 0.95 });
     stripTitle.position.set(0, 2.9, 0);
     this.strip.add(stripTitle);
     this.strip.visible = false;

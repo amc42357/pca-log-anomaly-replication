@@ -34,7 +34,7 @@ scene.fog = new THREE.FogExp2('#03060c', 0.0095);
 const camera = new THREE.PerspectiveCamera(50, 1, 0.5, 1500);
 
 // Cinematic chain (pmndrs/postprocessing): ambient occlusion -> depth of field (only while focusing a
-// sphere) -> mipmap bloom, vignette and ACES filmic tone mapping -> chromatic aberration -> SMAA.
+// sphere) -> mipmap bloom, vignette and PBR Neutral tone mapping -> chromatic aberration -> SMAA.
 const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType });
 composer.addPass(new RenderPass(scene, camera));
 const ao = new N8AOPostPass(scene, camera, 1, 1);
@@ -49,8 +49,10 @@ composer.addPass(dofPass);
 // Threshold above the brightness of text and panels: neon, LEDs and glass rims glow; labels stay sharp.
 const bloom = new BloomEffect({ mipmapBlur: true, levels: 6, luminanceThreshold: 0.9, luminanceSmoothing: 0.08, intensity: 1.7, radius: 0.75 });
 // No film grain: it changes every pixel every frame and doubled the measured per-pixel flicker (4.5 vs 1.9 / 255).
-composer.addPass(new EffectPass(camera, bloom, new VignetteEffect({ offset: 0.3, darkness: 0.62 }),
-  new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC })));
+composer.addPass(new EffectPass(camera, bloom, new VignetteEffect({ offset: 0.35, darkness: 0.4 }),
+  // Khronos PBR Neutral: colours up to the highlights pass unchanged, so text and annotations keep their exact
+  // brightness; ACES darkened every mid-tone, titles included.
+  new ToneMappingEffect({ mode: ToneMappingMode.NEUTRAL })));
 const chroma = new ChromaticAberrationEffect({ offset: new THREE.Vector2(0.0006, 0.0006), radialModulation: true, modulationOffset: 0.25 });
 composer.addPass(new EffectPass(camera, chroma));
 composer.addPass(new EffectPass(camera, new SMAAEffect({ preset: SMAAPreset.HIGH })));
