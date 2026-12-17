@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Replicabilidad del detector PCA de Xu et al. (2009) · presentación 3D</title>
+  <meta name="description" content="Presentación interactiva en 3D de la réplica del detector de anomalías por PCA sobre los registros de HDFS.">
+  <link rel="stylesheet" href="css/style.css">
+  <script type="importmap">
+    { "imports": {
+        "three": "./vendor/three/three.module.js",
+        "three/addons/": "./vendor/three/addons/"
+    } }
+  </script>
+</head>
+<body>
+  <canvas id="scene" aria-label="Escena 3D de la presentación"></canvas>
+
+  <div id="loading">Cargando datos…</div>
+
+  <main id="hud" hidden>
+    <header class="topbar">
+      <span id="section" class="chip"></span>
+      <span id="level-count" class="muted"></span>
+    </header>
+
+    <section id="title-card" class="title-card" hidden>
+      <p class="kicker">Replicabilidad aplicada del análisis de componentes principales</p>
+      <h1>¿Se puede reproducir el detector de anomalías por PCA de Xu et al. (2009)?</h1>
+      <p class="sub">Réplica sobre los registros públicos de HDFS · Armando Morales Carmona</p>
+      <p class="sub muted">Doctorado en Investigación e Inteligencia Artificial · COCID · DI102 y DI104</p>
+      <p class="hint">Avanza con <kbd>→</kbd> o <kbd>espacio</kbd> · <kbd>F</kbd> exploración libre</p>
+    </section>
+
+    <section id="panel" class="panel">
+      <h2 id="level-title"></h2>
+      <div id="level-body"></div>
+      <div id="level-extra"></div>
+    </section>
+
+    <aside id="inspector" class="inspector" hidden></aside>
+
+    <footer class="bottombar">
+      <button id="prev" type="button" aria-label="Nivel anterior">←</button>
+      <ol id="dots" aria-label="Niveles"></ol>
+      <button id="next" type="button" aria-label="Nivel siguiente">→</button>
+      <span id="mode" class="muted"></span>
+      <span id="source" class="source"></span>
+    </footer>
+  </main>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
