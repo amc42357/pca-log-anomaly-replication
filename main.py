@@ -25,6 +25,7 @@ STEPS = [
     ("replicate", "src/replicate.py", "tables t2-t5, results/replica.json, figures f1-f4"),
     ("sensitivity", "src/sensitivity.py", "tables t6-t11, results/sensibilidad.json, figures f5-f6"),
     ("diagnosis", "src/raw_diagnosis.py", "tables t12-t14, results/diagnostico_raw.json"),
+    ("web", "src/export_web.py", "web/data/scene.json (data of the 3D presentation)"),
 ]
 
 

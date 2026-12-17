@@ -70,6 +70,26 @@ particiones) usan la semilla fija 20091011: dos ejecuciones dan las mismas tabla
 (`reports/main.tex`) toma sus tablas y figuras directamente de `results/` y `figures/`; se compila con
 LuaLaTeX y biber (`cd reports && latexmk -lualatex main.tex`).
 
+## Presentación interactiva en 3D (`web/`)
+
+La exposición del 6 de febrero se hace con una escena 3D en el navegador: una sala de control de HDFS
+desde la que se cruza un portal hacia los datos vistos por el PCA. Son diez niveles, uno por apartado que
+piden las II Jornadas (título, planteamiento, objetivo e hipótesis, metodología, resultados y conclusiones).
+
+- **Datos reales, no ilustrativos.** `src/export_web.py` lee `data/processed/distinct_vectors.csv`, repite el
+  PCA con pesos de frecuencia (equivale exactamente al de los 575 061 bloques) y escribe
+  `web/data/scene.json`. Antes de escribir comprueba que las cuentas a α = 0.001 son las del reporte
+  (16 763/1 748 con TF-IDF + L2; 4 374/14 496, 10 173/1 793 y 10 360/1 796 con conteos crudos); si no
+  coinciden, se detiene. El navegador sólo compara el SPE de cada vector con el umbral Q exportado.
+- **Abrir en local:** `python -m http.server 8766 --directory web` y visitar <http://localhost:8766>. No
+  necesita red: Three.js r187 (MIT) va en `web/vendor/three/`.
+- **Regenerar los datos:** `python src/export_web.py` (o el paso `web` de `main.py`). Si existen los datos
+  crudos, añade el texto de cada tipo de evento.
+- **Controles:** <kbd>→</kbd>/<kbd>espacio</kbd> avanza, <kbd>←</kbd> retrocede, <kbd>0</kbd>–<kbd>9</kbd> salta
+  a un nivel, <kbd>F</kbd> exploración libre (ratón), <kbd>H</kbd> oculta el texto. En el nivel 7,
+  <kbd>1</kbd>–<kbd>3</kbd> eligen la variante de conteos crudos. Clic en una esfera: su huella de eventos.
+  `?n=6` abre directamente en un nivel.
+
 ## Estructura del repositorio
 
 ```text
@@ -93,9 +113,11 @@ LuaLaTeX y biber (`cd reports && latexmk -lualatex main.tex`).
 │   ├── replicate.py          Tablas 5 y 7, métricas, cargas; figuras f1–f4
 │   ├── sensitivity.py        rejilla de diseño, k, columnas, α, cortes, bootstrap; f5–f6
 │   ├── raw_diagnosis.py      por qué diverge la variante de conteos crudos (t12–t14)
+│   ├── export_web.py         datos de la presentación 3D, contrastados con el reporte
 │   └── utils.py              rutas, tablas LaTeX y estilo de figuras
 ├── results/                  tablas t1–t14 (.csv y .tex) y JSON de auditoría y réplica (generados)
 ├── figures/                  figuras f1–f6 (PDF y PNG, generadas)
+├── web/                      presentación 3D (index.html, js/, css/, data/scene.json, vendor/three)
 ├── reports/
 │   ├── main.tex              fuente del reporte (toma tablas y figuras de results/ y figures/)
 │   └── main.pdf              reporte final

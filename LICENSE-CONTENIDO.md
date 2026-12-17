@@ -8,7 +8,7 @@ cualquier réplica posterior sean verificables. No representa una postura oficia
 
 ## Código — MIT
 
-`src/`, `notebooks/` y `main.py`: licencia MIT (texto completo en [`LICENSE`](LICENSE)).
+`src/`, `notebooks/`, `main.py` y `web/` (salvo `web/vendor/three/`, de los autores de three.js, también MIT): licencia MIT (texto completo en [`LICENSE`](LICENSE)).
 
 ## Texto, figuras y resultados — CC BY 4.0
 
