@@ -7,7 +7,7 @@
 :root {
   --bg: #03060c;
   --ink: #eaf3ff;
-  --muted: #8ea3bf;
+  --muted: #a7b8cf;
   --cyan: #38e1ff;
   --gold: #ffc247;
   --red: #ff4d5e;
@@ -65,8 +65,11 @@ kbd { font: 600 .78em var(--mono); border: 1px solid var(--line); border-bottom-
 .rec { width: .55rem; height: .55rem; border-radius: 50%; background: var(--red); box-shadow: 0 0 10px var(--red); animation: blink 1.6s infinite; }
 .timer.late { color: var(--red); }
 
-.title-card { position: absolute; left: 50%; top: 44%; translate: -50% -50%; width: min(1040px, 90vw); text-align: center;
-  text-shadow: 0 0 30px rgba(3, 6, 12, .9); animation: rise 1.4s var(--ease) both; }
+.title-card { position: absolute; left: 50%; top: 44%; translate: -50% -50%; width: min(1040px, 90vw); text-align: center; padding: 2.2rem 2.6rem;
+  text-shadow: 0 2px 18px rgba(3, 6, 12, .95); animation: rise 1.4s var(--ease) both; }
+/* dark halo behind the title: it sits over a busy 3D room */
+.title-card::before { content: ""; position: absolute; inset: -12% -8%; z-index: -1; pointer-events: none;
+  background: radial-gradient(ellipse at center, rgba(3, 7, 14, .82) 0%, rgba(3, 7, 14, .6) 45%, transparent 72%); }
 .title-card h1 { font-size: clamp(2rem, 3.8vw, 3.6rem); line-height: 1.08; letter-spacing: -.015em; margin: .7rem 0 1.1rem; font-weight: 760; }
 .title-card .sub { font-size: clamp(1rem, 1.4vw, 1.3rem); margin: .3rem 0; }
 
@@ -77,8 +80,8 @@ kbd { font: 600 .78em var(--mono); border: 1px solid var(--line); border-bottom-
 .panel::before { content: ""; position: absolute; left: 0; top: 18px; bottom: 18px; width: 3px; border-radius: 3px; background: linear-gradient(var(--cyan), var(--magenta)); }
 .panel.hidden { opacity: 0; transform: translateX(-30px); pointer-events: none; }
 .panel h2 { margin: 0 0 .8rem; font-size: clamp(1.35rem, 2vw, 1.95rem); line-height: 1.15; letter-spacing: -.01em; }
-.panel p { margin: .55rem 0; font-size: clamp(.95rem, 1.12vw, 1.1rem); line-height: 1.5; color: #d5e3f5; }
-.panel .note { font-size: .84rem; color: var(--muted); }
+.panel p { margin: .55rem 0; font-size: clamp(1rem, 1.15vw, 1.14rem); line-height: 1.52; color: #e6eef9; }
+.panel .note { font-size: .93rem; color: var(--muted); }
 .panel b { color: var(--cyan); font-weight: 650; }
 .panel.enter h2 { animation: rise .7s var(--ease) both; }
 .panel.enter #level-body > *, .panel.enter #level-extra > * { animation: rise .7s var(--ease) both; animation-delay: calc(.12s + var(--i, 0) * .08s); }
@@ -88,7 +91,7 @@ kbd { font: 600 .78em var(--mono); border: 1px solid var(--line); border-bottom-
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; margin: .8rem 0; }
 .stat { border: 1px solid var(--line); border-radius: 10px; padding: .55rem .65rem; background: linear-gradient(180deg, rgba(56, 225, 255, .07), rgba(56, 225, 255, .02)); }
 .stat .v { display: block; font: 700 clamp(1.05rem, 1.7vw, 1.55rem) var(--mono); color: var(--ink); font-variant-numeric: tabular-nums; }
-.stat .l { font-size: .68rem; color: var(--muted); text-transform: uppercase; letter-spacing: .07em; }
+.stat .l { font-size: .74rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
 .stat.good .v { color: var(--gold); text-shadow: 0 0 16px rgba(255, 194, 71, .45); }
 .stat.bad .v { color: var(--magenta); text-shadow: 0 0 16px rgba(255, 92, 240, .45); }
 .stat.cyan .v { color: var(--cyan); text-shadow: 0 0 16px rgba(56, 225, 255, .45); }
@@ -126,7 +129,7 @@ td.ok { color: var(--gold); } td.off { color: var(--magenta); }
 .slider .ticks { display: flex; justify-content: space-between; font: .68rem var(--mono); color: var(--muted); }
 .slider .paper-tick { color: var(--gold); }
 
-.legend { display: grid; grid-template-columns: 1fr 1fr; gap: .3rem .8rem; font-size: .78rem; margin-top: .7rem; color: #c3d3e8; }
+.legend { display: grid; grid-template-columns: 1fr 1fr; gap: .3rem .8rem; font-size: .86rem; margin-top: .7rem; color: #d3e0f0; }
 .legend span::before { content: ""; display: inline-block; width: .65rem; height: .65rem; border-radius: 50%; margin-right: .45rem; vertical-align: -1px;
   background: var(--c); box-shadow: 0 0 10px var(--c); }
 
@@ -180,14 +183,14 @@ td.ok { color: var(--gold); } td.off { color: var(--magenta); }
 .timeline { display: flex; gap: 4px; flex: 0 1 760px; }
 .timeline button { flex: 1; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; color: var(--muted); }
 .timeline .seg { display: block; height: 4px; border-radius: 2px; background: rgba(142, 163, 191, .25); transition: background .4s, box-shadow .4s; }
-.timeline .lab { display: block; margin-top: .4rem; font: 600 .62rem var(--mono); letter-spacing: .08em; text-transform: uppercase; white-space: nowrap;
-  overflow: hidden; text-overflow: ellipsis; opacity: .6; transition: opacity .3s, color .3s; }
+.timeline .lab { display: block; margin-top: .4rem; font: 600 .7rem var(--mono); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; opacity: .82; transition: opacity .3s, color .3s; }
 .timeline button.done .seg { background: rgba(56, 225, 255, .55); }
 .timeline button.on .seg { background: var(--cyan); box-shadow: 0 0 12px var(--cyan); }
 .timeline button.on .lab { color: var(--cyan); opacity: 1; }
 .timeline button:hover .lab { opacity: 1; }
 .mode { font: .75rem var(--mono); color: var(--gold); }
-.source { margin-left: auto; font: .66rem var(--mono); color: var(--muted); opacity: .7; }
+.source { margin-left: auto; font: .72rem var(--mono); color: var(--muted); opacity: .9; }
 
 body.free .panel { opacity: .2; }
 body.nohud #hud, body.nohud .frame { display: none; }
@@ -216,7 +219,7 @@ body.nohud #hud, body.nohud .frame { display: none; }
 .panel h2, .chip { font-variant-numeric: tabular-nums; }
 .panel h2 { background: linear-gradient(92deg, #ffffff 30%, #9fe9ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .stat { border-radius: 0; clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%); }
-body::after { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 3;
+body::after { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 1;   /* under the HUD: text stays clean */
   background: repeating-linear-gradient(0deg, rgba(255, 255, 255, .012) 0 1px, transparent 1px 3px); mix-blend-mode: overlay; }
 .timeline .seg { clip-path: polygon(0 0, 100% 0, calc(100% - 4px) 100%, 0 100%); }
 

@@ -154,13 +154,13 @@ export class World {
       room.add(wall);
       for (let z = 30; z > -48; z -= 8.8) stripPos.push([side * 19.75, 7, z]);
     }
-    const wallStrips = new THREE.InstancedMesh(new THREE.BoxGeometry(0.06, 12, 0.18), new THREE.MeshBasicMaterial({ color: '#1f6f8a' }), stripPos.length);
+    const wallStrips = new THREE.InstancedMesh(new THREE.BoxGeometry(0.06, 12, 0.18), new THREE.MeshBasicMaterial({ color: new THREE.Color('#2a9bc0').multiplyScalar(1.3) }), stripPos.length);
     stripPos.forEach(([x, y, z], k) => { m.makeTranslation(x, y, z); wallStrips.setMatrixAt(k, m); });
     room.add(wallStrips);
 
     // Embedded LED lanes in the central aisle and data packets flowing towards the portal.
     for (const x of [-1.8, 1.8]) {
-      const lane = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 72), new THREE.MeshBasicMaterial({ color: '#38e1ff' }));
+      const lane = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 72), new THREE.MeshBasicMaterial({ color: new THREE.Color('#38e1ff').multiplyScalar(1.8) }));
       lane.rotation.x = -Math.PI / 2;
       lane.position.set(x, 0.1, -6);
       lane.renderOrder = 3;
@@ -283,7 +283,7 @@ export class World {
     const signs = rowsSides.filter(({ j }) => j % 2 === 0);
     const plates = new THREE.InstancedMesh(new THREE.BoxGeometry(2.2, 0.85, 0.06),
       new THREE.MeshStandardMaterial({ color: '#0d141c', metalness: 0.6, roughness: 0.4 }), signs.length);
-    const lamps = new THREE.InstancedMesh(new THREE.BoxGeometry(2.2, 0.05, 0.07), new THREE.MeshBasicMaterial({ color: '#38e1ff' }), signs.length);
+    const lamps = new THREE.InstancedMesh(new THREE.BoxGeometry(2.2, 0.05, 0.07), new THREE.MeshBasicMaterial({ color: new THREE.Color('#38e1ff').multiplyScalar(2) }), signs.length);
     const signText = new BatchedText();
     const qs = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), at = new THREE.Vector3();
     signs.forEach(({ side, j }, k) => {
@@ -293,7 +293,7 @@ export class World {
       m.compose(place(0, 0, 0), qs, one); plates.setMatrixAt(k, m);
       m.compose(place(0, -0.45, 0.02), qs, one); lamps.setMatrixAt(k, m);
       const row = `${side > 0 ? 'B' : 'A'}${String(j + 1).padStart(2, '0')}`;
-      for (const [str, size, color, dx, anchorX] of [[row, 0.44, '#7feaff', -0.5, 'center'], ['DataNodes HDFS', 0.17, '#c3d2e4', -0.02, 'left']]) {
+      for (const [str, size, color, dx, anchorX] of [[row, 0.44, '#bff6ff', -0.5, 'center'], ['DataNodes HDFS', 0.17, '#e6eef8', -0.02, 'left']]) {
         const t = label(str, { color, size, billboard: false, anchorX });
         t.position.copy(place(dx, 0.07, 0.045));
         t.quaternion.copy(qs);
@@ -312,7 +312,7 @@ export class World {
     for (const side of [-1, 1]) for (let j = 0; j < RACK.rows - 1; j++) {
       fixtures.push([side * (RACK.x0 + rowLen / 2), 9.6, rackZ(j) - RACK.pitchZ / 2, rowLen - 1, 0.06, 0.22]);
     }
-    const fixMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: '#dff4ff' }), fixtures.length);
+    const fixMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color('#dff4ff').multiplyScalar(2.2) }), fixtures.length);
     const sc = new THREE.Vector3(), id = new THREE.Quaternion();
     fixtures.forEach(([x, y, z, w, h, d], k) => { m.compose(at.set(x, y, z), id, sc.set(w, h, d)); fixMesh.setMatrixAt(k, m); });
     const beams = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.6, 3.6, 10, 40, 1, true), beamMaterial(), beamZ.length);
@@ -378,7 +378,7 @@ export class World {
         const bezel = new THREE.Mesh(new THREE.BoxGeometry(11.4, 6.0, 0.25), bezelMat);
         const panel = new THREE.Mesh(new THREE.PlaneGeometry(11.0, 5.6), new THREE.MeshBasicMaterial({ map: tex }));
         panel.position.z = 0.13;
-        const cap = label('plantillas reales de mensajes de HDFS · Loghub', { color: '#c3d2e4', size: 0.45, billboard: false });
+        const cap = label('plantillas reales de mensajes de HDFS · Loghub', { color: '#e6eef8', size: 0.5, billboard: false });
         cap.position.set(0, -3.45, 0.13);
         const mount = new THREE.Mesh(new THREE.BoxGeometry(0.2, 4, 0.2), bezelMat);
         mount.position.set(0, 4.8, -0.2);
@@ -394,8 +394,8 @@ export class World {
     portal.position.copy(PORTAL);
     const metal = new THREE.MeshPhysicalMaterial({ color: '#8fa3b8', metalness: 1, roughness: 0.22, clearcoat: 0.6 });
     const frame = new THREE.Mesh(new THREE.TorusGeometry(8.4, 0.55, 32, 160), metal);
-    this.portalRing = new THREE.Mesh(new THREE.TorusGeometry(7.7, 0.12, 16, 160), new THREE.MeshBasicMaterial({ color: COLORS.cyan }));
-    this.portalInner = new THREE.Mesh(new THREE.TorusGeometry(6.6, 0.07, 8, 120), new THREE.MeshBasicMaterial({ color: COLORS.magenta }));
+    this.portalRing = new THREE.Mesh(new THREE.TorusGeometry(7.7, 0.12, 16, 160), new THREE.MeshBasicMaterial({ color: COLORS.cyan.clone().multiplyScalar(2.2) }));
+    this.portalInner = new THREE.Mesh(new THREE.TorusGeometry(6.6, 0.07, 8, 120), new THREE.MeshBasicMaterial({ color: COLORS.magenta.clone().multiplyScalar(2) }));
     // segmented bolts around the frame
     const bolts = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 1.3, 0.9), metal, 24);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3();
@@ -409,7 +409,7 @@ export class World {
     const vortex = new THREE.Mesh(new THREE.CircleGeometry(7.7, 96), this.portalMat);
     const base = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 4, 0.6, 48), metal);
     base.position.y = -PORTAL.y + 0.3;
-    const title = label('PCA · subespacio normal', { color: '#9ff0ff', size: 1.0 });
+    const title = label('PCA · subespacio normal', { color: '#d9fbff', size: 1.05 });
     title.position.set(0, 10.6, 0);
     portal.add(frame, bolts, this.portalRing, this.portalInner, vortex, base, title);
     this.scene.add(portal);

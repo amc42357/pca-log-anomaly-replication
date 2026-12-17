@@ -22,6 +22,8 @@ export class Callouts {
     this.clock = 0;
     this._ndc = new THREE.Vector3();
     this._tip = new THREE.Vector3();
+    this._right = new THREE.Vector3();
+    this._edge = new THREE.Vector3();
   }
 
   clear() {
@@ -54,8 +56,8 @@ export class Callouts {
     // panel: title, body, glass background and accent bar
     const panel = new THREE.Group();
     panel.position.copy(end);
-    const t1 = text(title, 1.05, color, 15);
-    const t2 = text(body, 0.72, '#aebdd0', 15);
+    const t1 = text(title, 1.15, color, 19);
+    const t2 = text(body, 0.84, '#e1e9f4', 19);
     t1.position.set(0.9, 0.55, 0.01);
     const bg = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#030912', transparent: true, opacity: 0.93, depthTest: false }));
     bg.renderOrder = 18;
@@ -80,7 +82,7 @@ export class Callouts {
     root.add(ring, line, panel);
     root.visible = false;
     this.scene.add(root);
-    this.items.push({ root, ring, line, panel, anchor, end, start, slot, slots });
+    this.items.push({ root, ring, line, panel, bg, anchor, end, start, slot, slots });
   }
 
   update(dt, camera) {
@@ -93,9 +95,15 @@ export class Callouts {
       // Panel position in screen space: a free column right of the anchor, one row per annotation, never off-screen
       // and never under the side panel. Then back to 3D at the anchor's depth.
       const ndc = this._ndc.copy(it.anchor).project(camera);
-      const rowY = it.slots === 1 ? 0.45 : 0.62 - it.slot * (1.2 / Math.max(it.slots - 1, 1)) * 0.75;
+      // rows spread over the free height (top 0.72 to bottom -0.5 in NDC) so taller panels never overlap
+      const rowY = it.slots === 1 ? 0.45 : 0.72 - it.slot * (1.22 / Math.max(it.slots - 1, 1));
       const x = Math.min(Math.max(ndc.x + 0.16, -0.18), 0.38);
       it.end.set(x, rowY, ndc.z).unproject(camera);
+      // Keep the whole panel on screen: measure its right edge in NDC and slide it left if it overflows.
+      const width = it.bg.scale.x * (camera.position.distanceTo(it.end) / 40);
+      this._right.setFromMatrixColumn(camera.matrixWorld, 0);
+      const edge = this._edge.copy(it.end).addScaledVector(this._right, width).project(camera);
+      if (edge.x > 0.97) it.end.set(Math.max(-0.2, x - (edge.x - 0.97)), rowY, ndc.z).unproject(camera);
       it.panel.position.copy(it.end);
       // the leader grows first, then the panel unfolds
       const tip = this._tip.copy(it.anchor).lerp(it.end, Math.min(1, e * 1.6));
