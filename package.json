@@ -1,0 +1,14 @@
+{
+  "name": "pca-3d-presentation",
+  "private": true,
+  "type": "module",
+  "description": "Interactive 3D presentation of the PCA replication (bundled with esbuild).",
+  "scripts": {
+    "build": "esbuild js/main.js --bundle --minify --format=esm --target=es2022 --outfile=dist/app.js --legal-comments=eof",
+    "dev": "esbuild js/main.js --bundle --format=esm --target=es2022 --outfile=dist/app.js --sourcemap --watch"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "three": "0.187.0"
+  }
+}

@@ -29,15 +29,17 @@ export function metricsFromCounts(tp, fp, actual) {
 
 export const LEVELS = [
   {
+    short: 'Título',
     section: 'Título',
     titleCard: true,
     camera: { pos: v(0, 24, 78), target: v(0, 4, -12) },
     room: { rain: 0.3 },
   },
   {
+    short: 'Problema',
     section: 'Planteamiento',
     title: 'Millones de líneas, un fallo escondido',
-    camera: { pos: v(1, 7, 28), target: v(9.9, 4, 11) },
+    camera: { pos: v(3, 5.5, 21), target: v(9.9, 3.6, 11.2) },
     room: { rain: 1, alarm: true },
     body: (d) => `
       <p>Un sistema distribuido escribe millones de líneas de registro. Cuando algo falla, la evidencia está ahí,
@@ -51,6 +53,7 @@ export const LEVELS = [
       se apartan del comportamiento habitual, con análisis de componentes principales (PCA).</p>`,
   },
   {
+    short: 'Objetivo',
     section: 'Objetivo e hipótesis',
     title: '¿Se puede reproducir?',
     camera: { pos: v(0, 6.5, 14), target: v(0, 7, -42) },
@@ -73,9 +76,10 @@ export const LEVELS = [
       <p class="note">Al cruzar el portal entramos a los datos vistos por el PCA.</p>`,
   },
   {
+    short: 'Datos',
     section: 'Metodología · 1/4 datos',
     title: 'De texto a números',
-    camera: { pos: g(-34, 44, 58), target: g(0, 0, 4) },
+    camera: { pos: g(-24, 24, 34), target: g(0, 1, 2) },
     galaxy: { layout: 'city', towers: true, coloring: 'anomaly' },
     body: (d) => `
       <p>Cada bloque de HDFS deja una huella: <b>cuántas veces aparece cada uno de ${d.totals.event_types} tipos de mensaje</b>.</p>
@@ -87,9 +91,10 @@ export const LEVELS = [
       <p class="note">El <i>parser</i> reconstruye la matriz de Loghub sin una sola fila distinta. Haz clic en una esfera para ver su huella.</p>`,
   },
   {
+    short: 'PCA',
     section: 'Metodología · 2/4 PCA',
     title: 'Pocas direcciones explican casi todo',
-    camera: { pos: g(52, 30, 56), target: g(0, 0, 0) },
+    camera: { pos: g(38, 22, 42), target: g(0, 2, 0) },
     galaxy: { layout: 'pca', towersFade: true, axes: true, coloring: 'anomaly' },
     extra: 'variance',
     body: () => `
@@ -100,9 +105,10 @@ export const LEVELS = [
       (cargas TF-IDF + L2, sección 4.2 del reporte).</p>`,
   },
   {
+    short: 'Detector',
     section: 'Metodología · 3/4 detector',
     title: 'Lo normal y lo que sobra',
-    camera: { pos: g(54, 20, 54), target: g(0, 9, 0) },
+    camera: { pos: g(46, 16, 46), target: g(0, 10, 0) },
     galaxy: { layout: 'residual', towersFade: true, floor: true, threads: true, coloring: 'anomaly', variant: 'tfidf_l2' },
     body: (d) => `
       <p>El piso es el <b>subespacio normal</b>: los primeros k = ${d.variants.tfidf_l2.k} componentes.</p>
@@ -111,9 +117,10 @@ export const LEVELS = [
       <p>Las esferas naranjas, las anómalas, cuelgan de hilos largos: <b>no se parecen a ninguna combinación habitual</b>.</p>`,
   },
   {
+    short: 'Umbral Q',
     section: 'Metodología · 4/4 umbral',
     title: 'El techo láser: el umbral Q',
-    camera: { pos: g(56, 26, 56), target: g(0, 10, 0) },
+    camera: { pos: g(44, 42, 50), target: g(-2, 9, 0) },
     galaxy: { layout: 'residual', towersFade: true, floor: true, threads: true, ceiling: true, coloring: 'detection', variant: 'tfidf_l2' },
     extra: 'alpha',
     body: () => `
@@ -121,9 +128,10 @@ export const LEVELS = [
       de significancia α; el artículo usa α = 0.001.</p>`,
   },
   {
+    short: 'Misterio',
     section: 'Resultados · el misterio',
     title: 'El misterio de la columna que sobra',
-    camera: { pos: g(56, 28, 56), target: g(0, 11, 0) },
+    camera: { pos: g(44, 44, 50), target: g(-2, 9, 0) },
     galaxy: { layout: 'residual', towersFade: true, floor: true, threads: true, ceiling: true, coloring: 'detection', variant: 'raw29' },
     extra: 'mystery',
     body: (d) => `
@@ -132,15 +140,17 @@ export const LEVELS = [
       <p class="note">Posiciones: el mismo mapa. Alturas y techo: los de cada variante, a α = 0.001.</p>`,
   },
   {
+    short: 'Resultados',
     section: 'Resultados',
     title: 'Marcador final',
-    camera: { pos: g(0, 46, 62), target: g(0, 6, 0) },
+    camera: { pos: g(0, 40, 60), target: g(0, 8, 0) },
     galaxy: { layout: 'residual', towersFade: true, floor: true, threads: true, ceiling: true, coloring: 'detection', variant: 'tfidf_l2' },
     extra: 'results',
     body: (d) => `
       <p>${d.table7_exact[0]} de ${d.table7_exact[1]} filas de la Tabla 7 coinciden exactas con TF-IDF + L2.</p>`,
   },
   {
+    short: 'Conclusiones',
     section: 'Conclusiones',
     title: 'Qué se aprendió',
     camera: { pos: v(0, 30, 84), target: v(0, 3, -12) },
