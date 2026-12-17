@@ -79,10 +79,10 @@ def variant(F: np.ndarray, w: np.ndarray, k: int | None = None) -> dict:
     resid = Z - (Z @ P) @ P.T
     spe = np.einsum("ij,ij->i", resid, resid)
     by_k = {}
-    for k in K_RANGE:   # SPE and the Q threshold for every k, so the sliders recount without approximations
-        Pk = V[:, :k]
+    for kj in K_RANGE:   # SPE and the Q threshold for every k, so the sliders recount without approximations
+        Pk = V[:, :kj]
         rk = Z - (Z @ Pk) @ Pk.T
-        by_k[k] = {"spe": sig(np.einsum("ij,ij->i", rk, rk)), "q": sig([q_statistic(lam, k, alpha=a) for a in ALPHAS])}
+        by_k[kj] = {"spe": sig(np.einsum("ij,ij->i", rk, rk)), "q": sig([q_statistic(lam, kj, alpha=a) for a in ALPHAS])}
     return {"k": kk, "lam": lam, "V": V, "var_cum": var_cum, "scores": Z @ V[:, :N_PC], "spe": spe,
             "q": [q_statistic(lam, kk, alpha=a) for a in ALPHAS], "q_paper": q_statistic(lam, kk, alpha=ALPHA_PAPER),
             "by_k": by_k}
