@@ -82,12 +82,20 @@ piden las II Jornadas (título, planteamiento, objetivo e hipótesis, metodolog�
   (16 763/1 748 con TF-IDF + L2; 4 374/14 496, 10 173/1 793 y 10 360/1 796 con conteos crudos); si no
   coinciden, se detiene. El navegador sólo compara el SPE de cada vector con el umbral Q exportado.
 - **Abrir en local:** `python -m http.server 8766 --directory web` y visitar <http://localhost:8766>. No
-  necesita red: Three.js r187 (MIT) va en `web/vendor/three/`.
+  necesita red: el código y Three.js r187 (MIT) van en un solo paquete minificado, `web/dist/app.js`
+  (642 KB, 167 KB comprimido).
+- **Modificar el código:** las fuentes están en `web/js/`; tras editarlas, `cd web && npm install && npm run build`
+  regenera `web/dist/app.js` (`npm run dev` lo recompila al guardar).
+- **Rendimiento:** lo que se anima cada cuadro (lluvia de registros, LED, pulsos, portal, piso y techo) corre en
+  *shaders*; la CPU sólo recalcula posiciones durante una transición. Se dibuja sólo el lado del portal donde está
+  la cámara, el *bloom* va a media resolución y la resolución se ajusta sola si el equipo no sostiene 45 fps.
 - **Regenerar los datos:** `python src/export_web.py` (o el paso `web` de `main.py`). Si existen los datos
   crudos, añade el texto de cada tipo de evento.
-- **Controles:** <kbd>→</kbd>/<kbd>espacio</kbd> avanza, <kbd>←</kbd> retrocede, <kbd>0</kbd>–<kbd>9</kbd> salta
+- **Controles:** <kbd>Enter</kbd> inicia (pantalla completa), <kbd>→</kbd>/<kbd>espacio</kbd> avanza, <kbd>←</kbd> retrocede, <kbd>0</kbd>–<kbd>9</kbd> salta
   a un nivel, <kbd>F</kbd> exploración libre (ratón), <kbd>H</kbd> oculta el texto. En el nivel 7,
-  <kbd>1</kbd>–<kbd>3</kbd> eligen la variante de conteos crudos. Clic en una esfera: su huella de eventos.
+  <kbd>1</kbd>–<kbd>3</kbd> eligen la variante de conteos crudos, <kbd>T</kbd> reinicia el reloj de la exposición.
+  Al pasar el ratón por una esfera se ven sus bloques; con clic, la cámara se acerca y muestra su huella de 29
+  eventos y su SPE frente a Q (<kbd>Esc</kbd> vuelve).
   `?n=6` abre directamente en un nivel.
 
 ## Estructura del repositorio
@@ -117,7 +125,7 @@ piden las II Jornadas (título, planteamiento, objetivo e hipótesis, metodolog�
 │   └── utils.py              rutas, tablas LaTeX y estilo de figuras
 ├── results/                  tablas t1–t14 (.csv y .tex) y JSON de auditoría y réplica (generados)
 ├── figures/                  figuras f1–f6 (PDF y PNG, generadas)
-├── web/                      presentación 3D (index.html, js/, css/, data/scene.json, vendor/three)
+├── web/                      presentación 3D (index.html, js/ fuentes, dist/app.js paquete, css/, data/scene.json)
 ├── reports/
 │   ├── main.tex              fuente del reporte (toma tablas y figuras de results/ y figures/)
 │   └── main.pdf              reporte final

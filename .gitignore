@@ -28,3 +28,7 @@ reports/*.bcf
 *.egg-info/
 .env
 reports/*.xdv
+
+# 3D presentation: dependencies are installed with npm; the bundle in web/dist/ is versioned
+web/node_modules/
+*.map
