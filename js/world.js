@@ -12,6 +12,11 @@ import {
 } from './shaders.js';
 import { doorTexture, floorTextures, rng, serverRackTexture } from './textures.js';
 import { label } from './labels.js';
+import { BatchedText } from 'troika-three-text';
+
+/** Layer for objects drawn by the main camera but left out of the floor reflection (particles, beams, text). */
+export const NO_REFLECT = 1;
+const noReflect = (...objs) => objs.forEach((o) => o.traverse((c) => c.layers.set(NO_REFLECT)));
 
 export const GALAXY = new THREE.Vector3(0, 0, -220);   // origin of the galaxy, far behind the portal
 export const PORTAL = new THREE.Vector3(0, 7, -42);
@@ -80,6 +85,7 @@ export class World {
     this.visible = {};
     this.screens = [];
     this.selected = -1;
+    this._o = new THREE.Vector3();
 
     // Image-based lighting: a studio-like environment for physically based reflections.
     const pmrem = new THREE.PMREMGenerator(renderer);
@@ -123,6 +129,11 @@ export class World {
     mirror.material.fragmentShader = mirror.material.fragmentShader.replace(
       'vec4 base = texture2DProj( tDiffuse, vUv );',
       'vec4 base = texture2DProj( tDiffuse, vUv );\n\t\t\tif ( any( isnan( base.rgb ) ) || any( isinf( base.rgb ) ) ) base.rgb = vec3( 0.0 );\n\t\t\tbase.rgb = min( base.rgb, vec3( 16.0 ) );');
+    // The reflection follows a slowly drifting camera: refresh it every other frame unless the camera is travelling.
+    const renderReflection = mirror.onBeforeRender;
+    let tick = 0;
+    this.mirrorEveryFrame = true;
+    mirror.onBeforeRender = (...args) => { if (this.mirrorEveryFrame || (tick++ & 1) === 0) renderReflection.apply(mirror, args); };
     room.add(mirror);
     this.mirror = mirror;
     const { map, roughnessMap } = floorTextures();
@@ -135,16 +146,16 @@ export class World {
 
     // Side walls with vertical light strips.
     const wallMat = new THREE.MeshStandardMaterial({ color: '#0a0f15', roughness: 0.85, metalness: 0.2 });
+    const stripPos = [];
     for (const side of [-1, 1]) {
       const wall = new THREE.Mesh(new THREE.BoxGeometry(0.4, 14, 90), wallMat);
       wall.position.set(side * 20, 7, -8);
       room.add(wall);
-      for (let z = 30; z > -48; z -= 8.8) {
-        const strip = new THREE.Mesh(new THREE.BoxGeometry(0.06, 12, 0.18), new THREE.MeshBasicMaterial({ color: '#1f6f8a' }));
-        strip.position.set(side * 19.75, 7, z);
-        room.add(strip);
-      }
+      for (let z = 30; z > -48; z -= 8.8) stripPos.push([side * 19.75, 7, z]);
     }
+    const wallStrips = new THREE.InstancedMesh(new THREE.BoxGeometry(0.06, 12, 0.18), new THREE.MeshBasicMaterial({ color: '#1f6f8a' }), stripPos.length);
+    stripPos.forEach(([x, y, z], k) => { m.makeTranslation(x, y, z); wallStrips.setMatrixAt(k, m); });
+    room.add(wallStrips);
 
     // Embedded LED lanes in the central aisle and data packets flowing towards the portal.
     for (const x of [-1.8, 1.8]) {
@@ -162,6 +173,7 @@ export class World {
     const packets = new THREE.InstancedMesh(packetGeo, packetMaterial(), P);
     packets.frustumCulled = false;
     room.add(packets);
+    noReflect(packets);
 
     // Cabinets: body, server faceplates (6 texture variants), perforated doors, plinths.
     const slots = [];
@@ -220,12 +232,14 @@ export class World {
     const streams = new THREE.Points(sg, this.streamMat);
     streams.frustumCulled = false;
     room.add(streams);
+    noReflect(streams);
 
     // Holographic hexagon floor along the central aisle.
     const hex = new THREE.Mesh(new THREE.PlaneGeometry(9, 74), hexFloorMaterial());
     hex.rotation.x = -Math.PI / 2;
     hex.position.set(0, 0.025, -6);
     room.add(hex);
+    noReflect(hex);
 
     // Status LEDs (blink in the shader); the failing rack is marked in the second seed.
     const perRack = 8;
@@ -262,40 +276,46 @@ export class World {
     room.add(trays, ducts, drops);
 
     // Row signage facing the central aisle.
-    const signMat = new THREE.MeshStandardMaterial({ color: '#0d141c', metalness: 0.6, roughness: 0.4 });
-    rowsSides.forEach(({ side, j }) => {
-      if (j % 2) return;
-      const sign = new THREE.Group();
-      sign.position.set(side * (RACK.x0 - 0.15), RACK.h + 1.05, rackZ(j));
-      sign.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
-      const plate = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.62, 0.05), signMat);
+    // One draw call for all plates, one for all lamps and one batched text for every label.
+    const signs = rowsSides.filter(({ j }) => j % 2 === 0);
+    const plates = new THREE.InstancedMesh(new THREE.BoxGeometry(1.5, 0.62, 0.05),
+      new THREE.MeshStandardMaterial({ color: '#0d141c', metalness: 0.6, roughness: 0.4 }), signs.length);
+    const lamps = new THREE.InstancedMesh(new THREE.BoxGeometry(1.5, 0.03, 0.06), new THREE.MeshBasicMaterial({ color: '#38e1ff' }), signs.length);
+    const signText = new BatchedText();
+    const qs = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), at = new THREE.Vector3();
+    signs.forEach(({ side, j }, k) => {
+      const base = new THREE.Vector3(side * (RACK.x0 - 0.15), RACK.h + 1.05, rackZ(j));
+      qs.setFromAxisAngle(new THREE.Vector3(0, 1, 0), side > 0 ? -Math.PI / 2 : Math.PI / 2);
+      const place = (dx, dy, dz) => at.set(dx, dy, dz).applyQuaternion(qs).add(base);
+      m.compose(place(0, 0, 0), qs, one); plates.setMatrixAt(k, m);
+      m.compose(place(0, -0.32, 0.02), qs, one); lamps.setMatrixAt(k, m);
       const row = `${side > 0 ? 'B' : 'A'}${String(j + 1).padStart(2, '0')}`;
-      const big = label(row, { color: '#38e1ff', size: 0.3, billboard: false });
-      big.position.set(-0.32, 0.06, 0.04);
-      const small = label('DataNodes HDFS', { color: '#8ea3bf', size: 0.11, billboard: false, anchorX: 'left' });
-      small.position.set(0.02, 0.07, 0.04);
-      const lamp = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.03, 0.06), new THREE.MeshBasicMaterial({ color: '#38e1ff' }));
-      lamp.position.set(0, -0.32, 0.02);
-      sign.add(plate, big, small, lamp);
-      room.add(sign);
+      for (const [str, size, color, dx, anchorX] of [[row, 0.3, '#38e1ff', -0.32, 'center'], ['DataNodes HDFS', 0.11, '#8ea3bf', 0.02, 'left']]) {
+        const t = label(str, { color, size, billboard: false, anchorX });
+        t.position.copy(place(dx, 0.065, 0.04));
+        t.quaternion.copy(qs);
+        t.updateMatrix();
+        signText.addText(t);
+      }
     });
+    room.add(plates, lamps, signText);
+    noReflect(signText);
 
     // Ceiling fixtures with soft volumetric beams, and dust in the light.
-    const fixtureMat = new THREE.MeshBasicMaterial({ color: '#dff4ff' });
-    const beamMat = beamMaterial();
-    const beamGeo = new THREE.CylinderGeometry(0.6, 3.6, 10, 40, 1, true);
-    for (let z = 24; z >= -36; z -= 10) {
-      const fx = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.08, 0.35), fixtureMat);
-      fx.position.set(0, 10.2, z);
-      const beam = new THREE.Mesh(beamGeo, beamMat);
-      beam.position.set(0, 5.15, z);
-      room.add(fx, beam);
-    }
+    // All ceiling fixtures share one instanced box (scaled per instance); all beams one instanced cone.
+    const fixtures = [];
+    const beamZ = [];
+    for (let z = 24; z >= -36; z -= 10) { fixtures.push([0, 10.2, z, 3.4, 0.08, 0.35]); beamZ.push(z); }
     for (const side of [-1, 1]) for (let j = 0; j < RACK.rows - 1; j++) {
-      const fx = new THREE.Mesh(new THREE.BoxGeometry(rowLen - 1, 0.06, 0.22), fixtureMat);
-      fx.position.set(side * (RACK.x0 + rowLen / 2), 9.6, rackZ(j) - RACK.pitchZ / 2);
-      room.add(fx);
+      fixtures.push([side * (RACK.x0 + rowLen / 2), 9.6, rackZ(j) - RACK.pitchZ / 2, rowLen - 1, 0.06, 0.22]);
     }
+    const fixMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: '#dff4ff' }), fixtures.length);
+    const sc = new THREE.Vector3(), id = new THREE.Quaternion();
+    fixtures.forEach(([x, y, z, w, h, d], k) => { m.compose(at.set(x, y, z), id, sc.set(w, h, d)); fixMesh.setMatrixAt(k, m); });
+    const beams = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.6, 3.6, 10, 40, 1, true), beamMaterial(), beamZ.length);
+    beamZ.forEach((z, k) => { m.makeTranslation(0, 5.15, z); beams.setMatrixAt(k, m); });
+    room.add(fixMesh, beams);
+    noReflect(beams);
     const D = 1400;
     const dpos = new Float32Array(D * 3), dph = new Float32Array(D);
     for (let i = 0; i < D; i++) { dpos.set([(rand() - 0.5) * 34, 1 + rand() * 9, 30 - rand() * 74], i * 3); dph[i] = rand() * 6.28; }
@@ -305,6 +325,7 @@ export class World {
     const dust = new THREE.Points(dg, dustMaterial());
     dust.frustumCulled = false;
     room.add(dust);
+    noReflect(dust);
 
     const alarm = slots[this.alarmSlotIndex];
     this.alarmLight = new THREE.PointLight('#ff4d5e', 0, 14, 2);
@@ -341,6 +362,7 @@ export class World {
     this.rainPoints = new THREE.Points(g, this.rainMat);
     this.rainPoints.frustumCulled = false;
     room.add(this.rainPoints);
+    noReflect(this.rainPoints);
 
     // Wall-mounted displays with the real message templates of HDFS (Loghub), scrolling.
     if (Object.keys(this.data.event_labels).length) {
@@ -663,7 +685,8 @@ export class World {
       const c = palette[cls];
       this.points.setColorAt(i, c);
       this.flags.setX(i, cls === 'detected' || cls === 'false' ? 1 : 0);
-      colors.array.set([c.r * 0.12, c.g * 0.12, c.b * 0.12, c.r, c.g, c.b], i * 6);
+      const a = colors.array, o = i * 6;
+      a[o] = c.r * 0.12; a[o + 1] = c.g * 0.12; a[o + 2] = c.b * 0.12; a[o + 3] = c.r; a[o + 4] = c.g; a[o + 5] = c.b;
     }
     this.points.instanceColor.needsUpdate = true;
     this.flags.needsUpdate = true;
@@ -688,7 +711,7 @@ export class World {
   /** Analytic ray-sphere test over the 589 instances: exact and far cheaper than triangle picking. */
   pick(ray) {
     let best = -1, bestT = Infinity;
-    const o = ray.origin.clone().sub(this.galaxy.position), d = ray.direction;
+    const o = this._o.copy(ray.origin).sub(this.galaxy.position), d = ray.direction;
     for (let i = 0; i < this.n; i++) {
       const cx = this.cur[i * 3] - o.x, cy = this.cur[i * 3 + 1] - o.y, cz = this.cur[i * 3 + 2] - o.z;
       const t = cx * d.x + cy * d.y + cz * d.z;
@@ -708,6 +731,14 @@ export class World {
     this.halo.visible = i >= 0;
   }
 
+  /** Everything that any level may show, so the renderer can compile all programs up front. */
+  showAllForWarmUp(on) {
+    const groups = [this.room, this.galaxy, this.axes, this.floor, this.threads, this.ceiling, this.strip, this.shock, this.halo,
+      this.towers, this.points, this.alarmHolo];
+    if (on) this._saved = groups.map((g) => g.visible);
+    groups.forEach((g, k) => { g.visible = on ? true : this._saved[k]; });
+  }
+
   setResolution(w, h) {
     this.threadMat.resolution.set(w, h);
     this.mirror.getRenderTarget().setSize(Math.round(w * 0.5), Math.round(h * 0.5));
@@ -719,6 +750,11 @@ export class World {
     const t = this.time;
 
     this.rain += (this.rainTarget - this.rain) * Math.min(1, dt * 2);
+    if (this.room.visible) this.updateRoom(dt, t);
+    if (this.galaxy.visible || this.dirty) this.updateGalaxy(dt, t);
+  }
+
+  updateRoom(dt, t) {
     this.rainMat.uniforms.uOpacity.value = this.rain;
     for (const tex of this.screens) tex.offset.y = (tex.offset.y + dt * 0.035) % 1;
 
@@ -730,6 +766,11 @@ export class World {
 
     this.portalRing.rotation.z = t * 0.25;
     this.portalInner.rotation.z = -t * 0.6;
+    this.alarmHolo.visible = this.alarm;
+    if (this.alarm) { this.holoA.rotation.z = t * 1.4; this.holoB.rotation.y = -t * 1.8; this.holoB.rotation.x = t * 0.7; }
+  }
+
+  updateGalaxy(dt, t) {
 
     // Spheres move only while a morph is running: no matrix upload in steady state.
     if (this.morph < 1) this.morph = Math.min(1, this.morph + dt / 2.2);
@@ -747,7 +788,7 @@ export class World {
       this.halo.rotation.x = t * 0.9; this.halo.rotation.y = t * 0.6;
     }
 
-    // ceiling flash, shockwave, E2 strip and alarm hologram
+    // ceiling flash, shockwave and E2 strip
     this.flash = Math.max(0, (this.flash ?? 0) - dt * 2.5);
     this.ceiling.children[0].material.uniforms.uFlash.value = this.flash;
     if (this.shockT < 1) {
@@ -766,27 +807,34 @@ export class World {
       this.e2Slab.material.opacity = 0.85 * (1 - o * 0.85);
       this.e2Label.position.set(this.e2Slab.position.x, this.e2Slab.position.y - 2.3, 0.2 + o * 8);
     }
-    this.alarmHolo.visible = this.alarm;
-    if (this.alarm) { this.holoA.rotation.z = t * 1.4; this.holoB.rotation.y = -t * 1.8; this.holoB.rotation.x = t * 0.7; }
-
     const goal = this.visible.towersFade ? 0 : 1;
     this.towers.material.opacity += (goal - this.towers.material.opacity) * Math.min(1, dt * 2.5);
     this.towers.visible = !!this.visible.towers && this.towers.material.opacity > 0.03;
   }
 
+  /** Morph step: writes translation + uniform scale straight into the instance buffer (no Matrix4.compose,
+   *  no temporary objects) and the thread end points into the line buffer. */
   writeMatrices() {
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
+    const mat = this.points.instanceMatrix.array;
     const tpos = this.threads.geometry.attributes.instanceStart.data;
-    for (let i = 0; i < this.n; i++) {
-      const d = (i / this.n) * 0.35;
-      const k = easeInOut(Math.min(1, Math.max(0, (this.morph - d) / (1 - 0.35))));
-      for (let a = 0; a < 3; a++) this.cur[i * 3 + a] = this.from[i * 3 + a] + (this.to[i * 3 + a] - this.from[i * 3 + a]) * k;
-      const x = this.cur[i * 3], y = this.cur[i * 3 + 1], z = this.cur[i * 3 + 2];
-      m.compose(p.set(x, y, z), q, s.setScalar(this.scale[i]));
-      this.points.setMatrixAt(i, m);
-      tpos.array.set([x, 0, z, x, y, z], i * 6);
+    const ta = tpos.array, cur = this.cur, from = this.from, to = this.to, n = this.n, morph = this.morph;
+    for (let i = 0; i < n; i++) {
+      const d = (i / n) * 0.35;
+      const k = easeInOut(Math.min(1, Math.max(0, (morph - d) / (1 - 0.35))));
+      const i3 = i * 3;
+      const x = (cur[i3] = from[i3] + (to[i3] - from[i3]) * k);
+      const y = (cur[i3 + 1] = from[i3 + 1] + (to[i3 + 1] - from[i3 + 1]) * k);
+      const z = (cur[i3 + 2] = from[i3 + 2] + (to[i3 + 2] - from[i3 + 2]) * k);
+      const sc = this.scale[i], o = i * 16;
+      mat[o] = sc; mat[o + 1] = 0; mat[o + 2] = 0; mat[o + 3] = 0;
+      mat[o + 4] = 0; mat[o + 5] = sc; mat[o + 6] = 0; mat[o + 7] = 0;
+      mat[o + 8] = 0; mat[o + 9] = 0; mat[o + 10] = sc; mat[o + 11] = 0;
+      mat[o + 12] = x; mat[o + 13] = y; mat[o + 14] = z; mat[o + 15] = 1;
+      const t = i * 6;
+      ta[t] = x; ta[t + 1] = 0; ta[t + 2] = z; ta[t + 3] = x; ta[t + 4] = y; ta[t + 5] = z;
     }
     this.points.instanceMatrix.needsUpdate = true;
     tpos.needsUpdate = true;
   }
+
 }
