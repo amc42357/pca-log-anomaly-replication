@@ -47,7 +47,7 @@ dofPass.enabled = false;
 composer.addPass(dofPass);
 // 6 mip levels instead of 8: measured ~0.8 ms less per frame at 2160 × 1350 with a glow that is still wide.
 // Threshold above the brightness of text and panels: neon, LEDs and glass rims glow; labels stay sharp.
-const bloom = new BloomEffect({ mipmapBlur: true, levels: 6, luminanceThreshold: 0.62, luminanceSmoothing: 0.18, intensity: 1.6, radius: 0.75 });
+const bloom = new BloomEffect({ mipmapBlur: true, levels: 6, luminanceThreshold: 0.9, luminanceSmoothing: 0.08, intensity: 1.7, radius: 0.75 });
 const noise = new NoiseEffect({ premultiply: true });
 noise.blendMode.opacity.value = 0.22;
 composer.addPass(new EffectPass(camera, bloom, new VignetteEffect({ offset: 0.3, darkness: 0.62 }), noise,
@@ -552,8 +552,7 @@ warmUp().finally(() => {
 
 const clock = new THREE.Clock();
 const prof = new Profiler(renderer, new URLSearchParams(location.search).has('profile'));
-renderer.setAnimationLoop(() => {
-  const dt = Math.min(clock.getDelta(), 0.25);   // real time, so transitions end on schedule even at low frame rates
+function tick(dt) {
   prof.frameStart();
   time.value += dt;
   prof.begin('world'); world.update(dt); prof.end('world');
@@ -565,7 +564,11 @@ renderer.setAnimationLoop(() => {
   prof.begin('labels'); faceCamera(camera); callouts.update(dt, camera); board?.userData.update(dt, camera); prof.end('labels');
   prof.begin('render'); composer.render(dt); prof.end('render');
   prof.frameEnd();
+}
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.25);   // real time, so transitions end on schedule even at low frame rates
+  tick(dt);
   trackFrame(dt);
 });
 
-window.__presentation = { go, world, data, camera, quality, renderer, composer, ao, dof, callouts, prof };   // handy for debugging
+window.__presentation = { go, world, data, camera, quality, renderer, composer, ao, dof, callouts, prof, tick, bloom };   // handy for debugging

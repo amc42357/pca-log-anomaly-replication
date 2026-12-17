@@ -179,7 +179,7 @@ export function ledMaterial() {
       uniform float uTime, uCalm, uAlarm;
       varying vec3 vC;
       void main() {
-        float blink = 0.55 + 0.45 * step(0.35, fract(sin(floor(uTime * (0.8 + aSeed.x * 1.6)) * 43758.5 + aSeed.x * 91.0)));
+        float blink = 0.62 + 0.38 * (0.5 + 0.5 * sin(uTime * (1.2 + aSeed.x * 2.4) + aSeed.x * 40.0));   // smooth pulse, no hard switching
         vec3 cyan = vec3(0.22, 0.88, 1.0), green = vec3(0.24, 1.0, 0.6), red = vec3(1.0, 0.18, 0.25);
         vec3 c = mix(cyan, green, step(0.8, aSeed.x)) * blink;
         c = mix(c, green * (0.6 + 0.5 * blink), uCalm);
@@ -213,9 +213,12 @@ export function portalMaterial() {
       void main() {
         vec2 p = vUv * 2.0 - 1.0;
         float r = length(p), a = atan(p.y, p.x);
-        float swirl = sin(a * 6.0 + r * 14.0 - uTime * (2.0 + 6.0 * uBoost)) * 0.5 + 0.5;
-        float rings = sin(r * 40.0 - uTime * (4.0 + 10.0 * uBoost)) * 0.5 + 0.5;
-        float m = sstep(1.0, 0.2, r) * (0.35 * swirl + 0.25 * rings) + sstep(0.35, 0.0, r) * (0.6 + uBoost);
+        // A steady base glow with gentle, slow modulation: the former high-contrast rings swept dark bands across
+        // the middle of the screen (measured swing 241 %); only the dive (uBoost) speeds it up.
+        float swirl = sin(a * 5.0 + r * 9.0 - uTime * (0.7 + 6.0 * uBoost)) * 0.5 + 0.5;
+        float rings = sin(r * 16.0 - uTime * (1.1 + 10.0 * uBoost)) * 0.5 + 0.5;
+        float body = sstep(1.0, 0.15, r);
+        float m = body * (0.4 + (0.12 + 0.2 * uBoost) * swirl + (0.08 + 0.2 * uBoost) * rings) + sstep(0.35, 0.0, r) * (0.5 + uBoost);
         vec3 col = mix(vec3(0.13, 0.75, 1.0), vec3(1.0, 0.36, 0.94), swirl * r);
         gl_FragColor = vec4(col * m, m * (0.55 + 0.45 * uBoost));
       }`,
