@@ -23,7 +23,7 @@ ZIP_MD5 = "76a24b4d9a6164d543fb275f89773260"  # published by Zenodo, record 8196
 STEPS = [
     ("data", "src/data.py", "data/processed/hdfs_counts.npz, results/auditoria.json, table t1"),
     ("replicate", "src/replicate.py", "tables t2-t5, results/replica.json, figures f1-f4"),
-    ("sensitivity", "src/sensitivity.py", "tables t6-t11, results/sensibilidad.json, figures f5-f6"),
+    ("sensitivity", "src/sensitivity.py", "tables t6-t11 and t15, results/sensibilidad.json, figures f5-f6"),
     ("diagnosis", "src/raw_diagnosis.py", "tables t12-t14, results/diagnostico_raw.json"),
     ("web", "src/export_web.py", "web/data/scene.json (data of the 3D presentation)"),
 ]

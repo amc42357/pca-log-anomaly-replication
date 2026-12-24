@@ -15,20 +15,26 @@
 \usepackage[style=authoryear,maxcitenames=2,uniquelist=false,backend=biber]{biblatex}
 \addbibresource{../docs/referencias.bib}
 \usepackage[hidelinks]{hyperref}
+\hypersetup{pdftitle={Replicabilidad del detector de anomalías por componentes principales de Xu et al. (2009) sobre los registros públicos de HDFS},
+  pdfauthor={Armando Morales Carmona},
+  pdfkeywords={Data Science, Principal Component Analysis, Reproducibility, Anomaly Detection, Log Analysis}}
 \usepackage{enumitem}
 \setlist{nosep,leftmargin=*}
 \newunicodechar{←}{\ensuremath{\leftarrow}}
+\newunicodechar{α}{\ensuremath{\alpha}}
 
 \graphicspath{{../figures/}}
 \newcommand{\res}[1]{\input{../results/#1.tex}}
 \newcommand{\anchotabla}[1]{\resizebox{\linewidth}{!}{\input{../results/#1.tex}}}
 \newcommand{\repourl}{\url{https://github.com/amc42357/pca-log-anomaly-replication}}
+\newcommand{\weburl}{\url{https://amc42357.github.io/pca-log-anomaly-replication/}}
 
-\title{Replicabilidad del detector de anomalías por componentes principales\\
-de Xu et al.\ (2009) sobre los registros públicos de HDFS}
+\title{Replicabilidad del detector de anomalías\\ por componentes principales de Xu et al.\ (2009)\\
+sobre los registros públicos de HDFS}
 \author{Armando Morales Carmona\\[2pt]
-\small DI102 Fundamentos matemáticos para la IA --- Doctorado en Investigación e Inteligencia Artificial}
-\date{Noviembre de 2026}
+\small Doctorado en Investigación e Inteligencia Artificial\\ \small Colegio Universitario Científico de Datos (COCID)\\
+\small DI102 Fundamentos matemáticos para la IA\\ \small DI104 Programación avanzada para ciencia de datos}
+\date{\emph{Working paper} \textperiodcentered{} Diciembre de 2026}
 
 \begin{document}
 \maketitle
@@ -49,8 +55,28 @@ documenta (dice usar 28 tipos de mensaje y describe 29). Lo que más se acerca e
 regla del 95\,\% da entonces $k=3$ y no 4; con las 29 columnas y $k=5$ también se acerca (10\,360 y 1\,796). Frente a He et al.\
 se obtiene 0.977/0.666/0.792 de precisión/exhaustividad/F frente a 0.98/0.67/0.79. Se concluye que el
 resultado principal es replicable y robusto, mientras que el de conteos crudos depende de forma crítica
-de decisiones no descritas.
+de decisiones no descritas. El código, los datos agregados y una presentación interactiva en 3D son públicos
+(sección~\ref{sec:disp}).
+
+\medskip\noindent\textbf{Palabras clave:} ciencia de datos; análisis de componentes principales; reproducibilidad;
+detección de anomalías; análisis de registros.
 \end{abstract}
+
+\renewcommand{\abstractname}{Abstract}
+\begin{abstract}
+\noindent
+This paper replicates the large-scale system problem detector of \textcite{xu2009detecting}, which applies principal
+component analysis (PCA) to the matrix of message-type counts per block of HDFS console logs, and its
+reimplementation by \textcite{he2016experience}. On the public Loghub data (575\,061 blocks, 29 event types) our parser
+rebuilds the Loghub matrix without a single differing row, and a step-by-step PCA matches scikit-learn. With
+length-normalised TF-IDF the replication reproduces Table~7 of the article: eight of ten comparable rows are identical and
+the F-measure is 0.948 in both. The raw-count variant diverges (4\,374 detections versus 10\,217) because of choices the
+article does not document. We conclude that the main result is replicable, whereas the raw-count one critically depends on
+undescribed decisions.
+
+\medskip\noindent\textbf{Keywords:} Data Science; Principal Component Analysis; Reproducibility; Anomaly Detection; Log Analysis.
+\end{abstract}
+\renewcommand{\abstractname}{Resumen}
 
 \tableofcontents
 
@@ -91,6 +117,14 @@ atribuyen a \textcite{xu2009detecting}. El artículo original (ACM SOSP) cumple 
 el núcleo del método y los datos se publican hoy en Loghub \parencite{zhu2023loghub,loghub2023zenodo},
 cuyo \texttt{README} pide citar precisamente a Xu et al. Se replican ambos: Xu et al.\ como artículo
 principal (Tablas~5 y~7) y He et al.\ como réplica independiente previa (Fig.~9(a)).
+
+\subsection{Por qué vale la pena replicarlo}
+El estudio reúne tres condiciones que hacen útil una réplica. Primero, su conjunto de datos se sigue distribuyendo para
+evaluar detectores de anomalías en registros \parencite{zhu2023loghub}, y el propio detector se ha reimplementado como
+punto de comparación \parencite{he2016experience}. Segundo, las dos fuentes no coinciden: He et al.\ informan una
+exhaustividad de 0.67 donde la Tabla~7 de Xu et al.\ da 0.99, y esa diferencia pide una explicación. Tercero, publica
+detecciones por tipo de anomalía y no sólo un promedio, lo que permite contrastar fila por fila y localizar dónde se
+separan los resultados.
 
 \subsection{Objetivo y estructura}
 El objetivo no es mejorar el detector sino reproducirlo y explicar cada diferencia. La sección~\ref{sec:datos}
@@ -169,10 +203,10 @@ TF-IDF sin normalizar filas y $c_\alpha=3.2905$.
 \subsection{PCA paso a paso}
 El módulo \texttt{src/pca\_manual.py} implementa cada paso por separado:
 \begin{enumerate}
-\item \textbf{Centrado:} $X_c = X - \mathbf{1}\bar x^\top$. Xu et al.\ centran; sin centrar todo empeora (tabla~\ref{tab:rejilla}).
+\item \textbf{Centrado:} $X_c = X - \mathbf{1}\bar x^\top$. Xu et al.\ centran; sin centrar, su variante TF-IDF + L2 baja de $F=0.948$ a 0.662 (tabla~\ref{tab:rejilla}).
 \item \textbf{Escalado:} no se estandariza. Las columnas comparten unidad (número de mensajes) y estandarizar
 inflaría la varianza de eventos raros: con PCA de correlación se requieren 16 componentes para el 95\,\% y la
-exhaustividad cae a 0.38 (tabla~\ref{tab:rejilla}).
+exhaustividad de TF-IDF + L2 cae a 0.01 (tabla~\ref{tab:rejilla}).
 \item \textbf{Covarianza:} $S = X_c^\top X_c/(N-1)$, de $29\times29$.
 \item \textbf{Valores y vectores propios:} $S v_k = \lambda_k v_k$ con \texttt{numpy.linalg.eigh} ($S$ es simétrica);
 orden descendente de $\lambda_k$.
@@ -199,7 +233,8 @@ Q_\alpha=\phi_1\left[\frac{c_\alpha\sqrt{2\phi_2h_0^2}}{\phi_1}+1+\frac{\phi_2h_
 \phi_i=\sum_{j>k}\lambda_j^i,\quad h_0=1-\frac{2\phi_1\phi_3}{3\phi_2^2},
 \end{equation}
 $c_\alpha$ el percentil $1-\alpha$ de la normal estándar y $\alpha=0.001$ \parencite{jackson1979control,xu2009detecting}.
-El umbral resultante es $Q=3.895$ para conteos y $Q=0.108$ para TF-IDF + L2. El modelo se ajusta y se evalúa
+El umbral resultante es $Q=3.895$ para conteos y $Q=0.108$ para TF-IDF + L2. El SPE es el \emph{error de reconstrucción}
+al cuadrado: lo que se pierde al comprimir el bloque en sus $k$ puntuaciones y descomprimirlo. El modelo se ajusta y se evalúa
 sobre todos los bloques, como en el artículo; las etiquetas sólo se usan para medir precisión, exhaustividad y $F$.
 
 % =====================================================================================
@@ -351,8 +386,9 @@ lecturas, que en conteos crudos domina la varianza.
 
 \paragraph{Diseño del preprocesamiento.} La tabla~\ref{tab:rejilla} cruza cinco representaciones con centrado, sin
 centrado y estandarización, y con los dos valores de $c_\alpha$. Sólo TF-IDF + L2 centrado alcanza $F\approx0.95$;
-quitar la L2 baja la exhaustividad a 0.64 (el resultado de He et al.), no centrar la baja a 0.78 y estandarizar
-la hunde. El valor de $c_\alpha$ casi no importa con TF-IDF + L2 (0.948 frente a 0.948).
+quitar la L2 baja la exhaustividad a 0.64 (el resultado de He et al.), no centrar baja la $F$ a 0.66 y estandarizar
+la hunde a 0.02. Usar el $c_\alpha$ de una cola (3.0902) o el de \emph{loglizer} (3.2905) casi no importa con TF-IDF + L2
+($F$ de 0.948 en ambos casos); con un $\alpha$ diez veces menor, en cambio, la $F$ baja a 0.851 (tabla~\ref{tab:alfa}).
 
 \begin{table}[ht]\centering\small
 \caption{Rejilla de preprocesamiento ($\alpha=0.001$).}\label{tab:rejilla}
@@ -389,6 +425,19 @@ no lo advierte.
 \caption{Tasa de falsas alarmas observada frente a $\alpha$ nominal (escala log--log).}\label{fig:alfa}
 \end{figure}
 
+\paragraph{Umbral empírico: el percentil 99.} Una alternativa habitual al umbral $Q$ es marcar el 1\,\% de los registros con mayor
+error de reconstrucción. No supone normalidad, pero fija de antemano cuántos bloques se marcan. La
+tabla~\ref{tab:umbral} compara ambos cortes sobre el mismo SPE. Con TF-IDF + L2, el percentil 99 no produce ninguna falsa
+alarma, pero su exhaustividad es de 0.307 frente a 0.996: como el 2.93\,\% de los bloques es anómalo, marcar a lo sumo el 1\,\% no
+puede detectar mucho más de un tercio. El umbral $Q$ marca el 3.22\,\%, cerca de la proporción real, sin conocerla. El
+percentil sólo conviene si se sabe qué fracción de anomalías esperar. Con conteos crudos ninguno de los dos
+rescata al detector.
+
+\begin{table}[ht]\centering\small
+\caption{Umbral $Q$ frente al percentil 99 del error de reconstrucción, con el mismo modelo.}\label{tab:umbral}
+\anchotabla{t15_umbral}
+\end{table}
+
 \paragraph{Corte de la muestra.} La tabla~\ref{tab:corte} confirma que el resultado no depende del orden de las filas,
 que se sostiene fuera de muestra con una partición al azar ($F=0.949$) y que ajustar sólo con bloques normales lo
 reduce a 0.849. La partición cronológica, en cambio, lo derrumba (sección~\ref{sec:corte}).
@@ -414,7 +463,7 @@ estable en ambas representaciones: las diferencias con el artículo no son de mu
 reconstruye sin una sola diferencia frente a Loghub. Difiere de la del artículo en 78 bloques, todos de dos filas de
 la Tabla~7.
 \item \textbf{Resultado principal: replicable y robusto.} El detector TF-IDF + L2 reproduce la Tabla~7 (ocho filas
-exactas, $F=0.948$ frente a 0.948), con $k$ estable en el \emph{bootstrap}, insensible a $c_\alpha$ y válido fuera de muestra
+exactas, $F=0.948$ frente a 0.948), con $k$ estable en el \emph{bootstrap}, casi sin cambio entre los dos valores de $c_\alpha$ publicados y válido fuera de muestra
 con una partición al azar.
 \item \textbf{Resultado secundario: replicable sólo con decisiones no documentadas.} La columna Raw se acerca al
 artículo si se omite el evento E2 (10\,173/1\,793 frente a 10\,217/1\,797, con $k=3$ en lugar de 4), lo que haría coherente
@@ -430,6 +479,22 @@ Ninguna de las dos cosas invalida el método, pero el artículo debería adverti
 4 o 5 de 29 dimensiones, se aplica sin estandarizar a variables con unidad común y sus componentes tienen
 interpretación operativa (borrado, lectura frente a escritura, verificación, lecturas fallidas).
 \end{enumerate}
+
+\paragraph{Qué se aprende al replicar.} El PCA en sí fue la parte fácil: dos implementaciones independientes coinciden hasta el
+redondeo. Lo que decide el resultado está alrededor: qué columnas entran, cómo se ponderan, cuántos componentes se conservan y
+dónde se pone el umbral. Una sola decisión no descrita (qué columna se omite o cuántos componentes se conservan) basta para que el mismo método pase
+de unas 10\,200 detecciones a 4\,374. De ahí sale una recomendación práctica: publicar, junto con los datos, la lista exacta de variables y el
+valor de $k$ de cada variante.
+
+\section{Disponibilidad de código, datos y presentación}\label{sec:disp}
+\begin{itemize}
+\item \textbf{Repositorio} (código, cuaderno, resultados, figuras y este documento):\\ \repourl.
+\item \textbf{Presentación interactiva en 3D:}\\ \weburl.\\ Recorre la réplica en diez niveles y permite cambiar $k$ y $\alpha$; los
+conteos se recalculan en el navegador con los mismos datos de este reporte.
+\item \textbf{Datos originales:} Loghub HDFS\_v1 \parencite{loghub2023zenodo}. El repositorio sólo incluye una tabla agregada.
+\end{itemize}
+El código se publica con licencia MIT, y el texto y las figuras, con CC BY 4.0. En este trabajo se usó Claude (Anthropic) como apoyo
+para redactar, programar y revisar; el autor decide el contenido y responde de él.
 
 \FloatBarrier
 \printbibliography[heading=bibintoc,title={Referencias}]
@@ -455,8 +520,9 @@ Paso & Qué hace & Tiempo \\
 \midrule
 \texttt{src/data.py} & descomprime, analiza 11.2 M líneas, audita frente a Loghub (t1) & 85--140 s \\
 \texttt{src/replicate.py} & PCA, validación con scikit-learn, Tablas 5 y 7, métricas, cargas (t2--t5, f1--f4) & $\approx$5 s \\
-\texttt{src/sensitivity.py} & rejilla, $k$, columnas, $\alpha$, corte, \emph{bootstrap} (t6--t11, f5--f6) & $\approx$15 s \\
+\texttt{src/sensitivity.py} & rejilla, $k$, columnas, $\alpha$, corte, \emph{bootstrap}, umbral (t6--t11, t15, f5--f6) & $\approx$15 s \\
 \texttt{src/raw\_diagnosis.py} & diagnóstico de la columna Raw (t12--t14) & $\approx$3 s \\
+\texttt{src/export\_web.py} & datos de la presentación 3D, contrastados con el reporte & $\approx$2 s \\
 \bottomrule
 \end{tabular}
 \end{center}

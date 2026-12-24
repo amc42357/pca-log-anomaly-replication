@@ -28,7 +28,7 @@ $N$ = número de bloques y $\mathrm{df}_j$ = bloques en que aparece el evento $j
 
 ## 3. PCA paso a paso (F2, `src/pca_manual.py`)
 
-1. Centrado $X_c = X - \bar{x}$ (Xu centra; sin centrar empeora todo, tabla t6).
+1. Centrado $X_c = X - \bar{x}$ (Xu centra; sin centrar, TF-IDF + L2 baja de F = 0.948 a 0.662, tabla t6).
 2. Escalado opcional $Z = X_c/s$ (PCA de correlación). Xu **no** estandariza: con conteos la
    escala es común (número de mensajes) y estandarizar inflaría eventos raros; t6 lo confirma
    (con *z* se necesitan 16 componentes y la exhaustividad cae a 0.38).
@@ -74,6 +74,7 @@ mínimo entre ejes ≥ 0.9999999999999987.
 | t9, f6 | $\alpha$ nominal frente a tasa de falsas alarmas observada (supuesto gaussiano del umbral) |
 | t10 | permutación de filas, mitades cronológicas, mitad al azar, ajuste sólo con normales |
 | t11 | *bootstrap* de bloques (300 réplicas, semilla 20091011) |
+| t15 | umbral Q frente al percentil 99 del error de reconstrucción |
 | t12–t14 | diagnóstico de la divergencia Raw (`src/raw_diagnosis.py`) |
 
 ## 6. Corte transversal, no serie de tiempo

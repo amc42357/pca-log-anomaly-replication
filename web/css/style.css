@@ -242,3 +242,7 @@ body.nohud #hud, body.nohud .frame { display: none; }
 .slider.k input[type=range] { background: linear-gradient(90deg, #1b6a80, var(--cyan)); }
 .slider.k input[type=range]::-webkit-slider-thumb { box-shadow: 0 0 0 4px rgba(56, 225, 255, .35), 0 0 18px var(--cyan); }
 .slider input[type=range]:disabled { opacity: .35; }
+
+/* ---------------------------------------------------------------- links to the repository and the article */
+.links { margin-top: 1.1rem; font-size: .9rem; color: var(--muted); }
+.links a, .panel a { color: var(--cyan); text-underline-offset: .2em; }

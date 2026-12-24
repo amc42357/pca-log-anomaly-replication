@@ -1,5 +1,5 @@
-// The ten levels of the talk. Each one answers a section the Jornadas ask for (title, objective,
-// hypothesis, method, results, conclusions). Numbers are read from the data, never typed here.
+// The ten levels of the presentation: title, problem, objective and hypothesis, method, results and
+// conclusions. Numbers are read from the data, never typed here.
 import * as THREE from 'three';
 import { GALAXY } from './world.js';
 
@@ -247,6 +247,6 @@ export const LEVELS = [
       <p><b>3. He et al. (2016) también se reproduce</b> (${d.he2016.replication.join(' / ')} frente a ${d.he2016.paper.join(' / ')}).</p>
       <p><b>4. Supuestos.</b> El umbral Q no controla la tasa de falsas alarmas en datos de conteo y la evaluación del artículo
       es dentro de muestra.</p>
-      <p class="note">Código, datos y reporte: github.com/amc42357/pca-log-anomaly-replication</p>`,
+      <p class="note">Código, datos y artículo: <a href="https://github.com/amc42357/pca-log-anomaly-replication">github.com/amc42357/pca-log-anomaly-replication</a></p>`,
   },
 ];

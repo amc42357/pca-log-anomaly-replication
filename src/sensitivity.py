@@ -7,6 +7,7 @@ Outputs
   results/t9_alfa.{csv,tex}          alpha: nominal vs observed false-alarm rate on normal blocks
   results/t10_corte.{csv,tex}        cross-section checks: permutation, chronological and random splits
   results/t11_bootstrap.{csv,tex}    block bootstrap of k, precision, recall and F
+  results/t15_umbral.{csv,tex}       Q statistic vs the 99th percentile of the reconstruction error
   results/sensibilidad.json
   figures/f5_k, f6_alfa
 """
@@ -237,8 +238,26 @@ def main() -> None:
     write_table(t11, "t11_bootstrap", align="lp{2.6cm}lll")
     out["bootstrap"] = summ
     out["n_boot"] = N_BOOT
+
+    # --- t15 parametric threshold (Q) vs empirical threshold (99th percentile) ---------------------
+    # The SPE is the squared reconstruction error of a block from its k scores, so sorting by either
+    # gives the same order and only the cut-off changes.
+    trows = []
+    for v in ("raw", "tfidf_l2"):
+        det = detect(features(X, v), alpha=XU_ALPHA)
+        p99 = float(np.quantile(det.spe, 0.99))
+        for label, thr in (("Q (α = 0.001)", det.threshold), ("percentil 99", p99)):
+            flagged = det.spe > thr
+            c = confusion(flagged, y)
+            trows.append({"Variables": names[v], "Umbral": label, "Valor": thr,
+                          "% marcado": 100 * float(flagged.mean()), "VP": c["tp"], "FP": c["fp"],
+                          "Precisión": c["precision"], "Exhaustividad": c["recall"], "F": c["f1"]})
+    t15 = pd.DataFrame(trows)
+    t15.to_csv(RESULTS / "t15_umbral.csv", index=False)
+    write_table(fmt_ints(t15, ["VP", "FP"]), "t15_umbral", align="llrrrrrrr", csv=False)
+    out["threshold_q_vs_p99"] = trows
     (RESULTS / "sensibilidad.json").write_text(json.dumps(out, indent=2, default=float))
-    for t in (t6, t7, t8, t9, t10, t11):
+    for t in (t6, t7, t8, t9, t10, t11, t15):
         print(t.to_string(max_colwidth=60))
         print()
     print("permutation diff", out["permutation_max_eigen_diff"], "anomaly rate early/late",

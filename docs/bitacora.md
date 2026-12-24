@@ -19,6 +19,8 @@ quedan. Los pasos aleatorios usan la semilla 20091011.
 | X11 | 2026-11-26 | Diagnóstico de la variante de conteos crudos | omitir cada columna; k = 3, 4, 5 | distancia L1 al perfil de Xu | sin E2: 100 (k = 3); 29 columnas y k = 5: 265; ninguna reproduce k = 4 con n = 28 | — | `results/t8_columnas.*`, `t12`–`t14`, `diagnostico_raw.json` | no identificable |
 | X12 | 2026-11-26 | Incertidumbre muestral | *bootstrap* de bloques, 300 réplicas | IC 95 % de F | conteos 0.245 [0.240, 0.251]; TF-IDF + L2 0.948 [0.946, 0.951]; k estable al 100 % | 20091011 | `results/t11_bootstrap.*` | cerrado |
 | X13 | 2026-12-03 | Reproducción desde una copia nueva | clon del repositorio, `pip install -r requirements.txt`, `python main.py` | ficheros idénticos | 34 tablas y JSON y 12 figuras idénticos byte a byte (sólo cambia el tiempo registrado) | 20091011 | todo `results/` y `figures/` | cerrado |
+| X14 | 2026-12-23 | Umbral Q frente a umbral empírico | percentil 99 del SPE (error de reconstrucción) | precisión / exhaustividad / F | TF-IDF + L2: 1.000 / 0.307 / 0.470 (Q: 0.906 / 0.996 / 0.948); marca a lo sumo el 1 % y hay 2.93 % de anómalos | — | `results/t15_umbral.*` | cerrado |
+| X15 | 2026-12-23 | Repetición completa desde los datos crudos | `python main.py`, con el paso X14 añadido | ficheros idénticos | tablas t1–t14 y 12 figuras sin cambios | 20091011 | todo `results/` y `figures/` | cerrado |
 
 ## Decisiones que salieron de los experimentos
 
