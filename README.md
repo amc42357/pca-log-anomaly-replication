@@ -12,7 +12,7 @@ contrastan las cifras publicadas con las obtenidas y se explican las diferencias
 | **Proyecto** | Replicabilidad aplicada del análisis de componentes principales en la investigación científica |
 | **Reporte** | [`reports/main.pdf`](reports/main.pdf) (15 páginas, en español, con resumen en inglés) |
 | **Presentación 3D** | <https://amc42357.github.io/pca-log-anomaly-replication/> |
-| **Academia.edu** | el enlace se añade al publicar el reporte; es la misma versión que `reports/main.pdf` |
+| **Academia.edu** | <https://www.academia.edu/184762422/> (misma versión que [`reports/main.pdf`](reports/main.pdf)) |
 
 ## Objetivo
 
